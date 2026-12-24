@@ -10,8 +10,10 @@ works offline, and backs up to (and syncs through) a Google Drive folder.
 ### 1. Put it online (GitHub Pages)
 
 In this repository: **Settings → Pages → Build and deployment → Deploy from a branch**, pick the branch
-and the `/ (root)` folder, then **Save**. After a minute the app is at `https://<owner>.github.io/<repository>/`.
-There is nothing to build.
+and the `/ (root)` folder, then **Save**. After a minute the app is at `https://<owner>.github.io/<repository>/`,
+or at your own domain if you set one on that screen. With your own domain, also tick **Enforce HTTPS** there
+(it can take a while to become available). Open the app only at its `https://` address: Google sign-in and
+offline use need it. There is nothing to build.
 
 ### 2. Get a Google Client ID (once)
 
@@ -21,7 +23,8 @@ There is nothing to build.
    Otherwise choose **External** and add each manager's Google address as a **test user**. While an External
    app is in testing, Google asks people to approve access again every 7 days.
 4. **Credentials → Create credentials → OAuth client ID → Web application.** Under
-   **Authorized JavaScript origins** add `https://<owner>.github.io` (no path).
+   **Authorized JavaScript origins** add the app's address without a path: `https://<owner>.github.io`,
+   or `https://` and your own domain.
 5. Put the Client ID in `js/config.js` (it is not a secret) or paste it into Settings on each computer.
 
 ### 3. First computer
