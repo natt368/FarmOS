@@ -1,0 +1,444 @@
+/* The screens: overview, costs, sales, bins, settings. */
+(function () {
+  'use strict';
+  var FP = window.FP, ui = FP.ui, h = ui.h, add = ui.add, fmt = ui.fmt, store = FP.store;
+
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var state = {
+    year: Number(localStorage.getItem('farmpro.year')) || null,
+    basis: localStorage.getItem('farmpro.basis') || 'paid',
+    costs: { q: '', category: '', party: '', crop: '', group: 'list' },
+    sales: { q: '', type: '', party: '', item: '', group: 'list' }
+  };
+
+  function yearList() {
+    var list = FP.years(store.data), now = new Date().getFullYear();
+    if (!list.length) list = [now];
+    return list;
+  }
+  function year() {
+    var list = yearList();
+    if (list.indexOf(state.year) < 0) {
+      /* Start on the newest year that is not in the future. */
+      var now = new Date().getFullYear();
+      state.year = list.filter(function (y) { return y <= now; })[0] || list[0];
+    }
+    return state.year;
+  }
+  function setYear(y) { state.year = y; localStorage.setItem('farmpro.year', y); FP.render(); }
+
+  function byDate(a, b) { return b.date.localeCompare(a.date) || b.updated.localeCompare(a.updated); }
+  function sum(list) { return list.reduce(function (t, r) { return t + (r.total || 0); }, 0); }
+
+  /* ---- loading a file (history or backup) ---- */
+  function pickFile() {
+    var input = h('input', { type: 'file', accept: '.gz,.json,application/gzip,application/json' });
+    input.addEventListener('change', function () {
+      var file = input.files[0];
+      if (!file) return;
+      file.arrayBuffer().then(FP.parseBackup).then(function (data) { offerFile(file.name, data); })
+        .catch(function (e) { ui.toast(e.message, true); });
+    });
+    input.click();
+  }
+
+  function offerFile(name, data) {
+    var all = Object.keys(data.records).map(function (k) { return data.records[k]; });
+    var costs = all.filter(function (r) { return r.kind === 'expense'; }).length;
+    var sales = all.filter(function (r) { return r.kind === 'income'; }).length;
+    var empty = !store.hasRecords();
+    function addThem() {
+      return store.addFromFile(data).then(function (res) {
+        ui.toast('Added ' + res.added + ' records' + (res.updated ? ', updated ' + res.updated : '') +
+          (res.kept ? ', left ' + res.kept + ' as they were' : '') + '.', true);
+      });
+    }
+    function failed(e) { ui.toast(e.message || 'The file could not be loaded.', true); }
+    if (empty) return addThem().then(function () { location.hash = '#overview'; }, failed);
+    ui.dialog('Load ' + name, function (body, close) {
+      add(body, [
+        h('p', {}, 'This file holds ' + costs + ' costs and ' + sales + ' sales.'),
+        h('p', {}, h('strong', {}, 'Add'), ' keeps everything already here and adds what is missing.'),
+        h('p', {}, h('strong', {}, 'Replace'), ' removes what is here, on every computer, and puts the file in its place.'),
+        h('div', { class: 'actions' },
+          h('button', { type: 'button', class: 'btn', onclick: close }, 'Cancel'),
+          h('button', { type: 'button', class: 'btn danger-quiet', onclick: function () {
+            ui.confirm('Replace all records?', 'Replace all records with the file ' + name + '?', 'Replace records', true).then(function (ok) {
+              if (ok) { close(); store.replaceAll(data, 'restored the file "' + name + '"').then(function () { ui.toast('Records replaced.'); }, failed); }
+            });
+          } }, 'Replace'),
+          h('button', { type: 'button', class: 'btn primary', onclick: function () { close(); addThem().catch(failed); } }, 'Add'))
+      ]);
+    });
+  }
+
+  function downloadBackup() {
+    store.gzipBackup().then(function (bytes) {
+      var gz = bytes[0] === 0x1f;
+      ui.saveFile('farm-pro-backup-' + fmt.today() + (gz ? '.json.gz' : '.json'), bytes, gz ? 'application/gzip' : 'application/json');
+      localStorage.setItem('farmpro.lastDownload', FP.nowISO());
+    });
+  }
+
+  function csv(name, head, rows) {
+    function cell(v) {
+      if (typeof v === 'number') return String(v);
+      var s = v === null || v === undefined ? '' : String(v);
+      if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // keep a spreadsheet from running it as a formula
+      return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    }
+    ui.saveFile(name, '\ufeff' + [head].concat(rows).map(function (r) { return r.map(cell).join(','); }).join('\r\n'), 'text/csv');
+  }
+  function exportCosts(list) {
+    csv('farm-pro-costs-' + year() + '.csv', ['Date', 'Product', 'Supplier', 'Quantity', 'Unit', 'Total', 'Category', 'Crop', 'Crop year', 'Field', 'Notes', 'Entered by'],
+      list.map(function (r) { return [r.date, r.item, r.party, r.qty, r.unit, r.total, r.category, r.crop, r.cropYear, r.field, r.notes, r.by]; }));
+  }
+  function exportSales(list) {
+    csv('farm-pro-sales-' + year() + '.csv', ['Date', 'Kind', 'Buyer', 'Item', 'Quantity', 'Unit', 'Cheque total', 'Contract price', 'Bushel weight', 'Protein', 'Dockage', 'Notes', 'Entered by'],
+      list.map(function (r) { return [r.date, FP.INCOME_TYPES[r.type], r.party, r.item, r.qty, r.unit, r.total, r.price, r.weight, r.protein, r.dockage, r.notes, r.by]; }));
+  }
+
+  /* ---- shared pieces ---- */
+  function head(title) {
+    var actions = Array.prototype.slice.call(arguments, 1);
+    return h('div', { class: 'view-head' }, h('h1', {}, title), h('div', { class: 'head-actions' }, actions));
+  }
+  function button(label, cls, onclick) { return h('button', { type: 'button', class: 'btn ' + cls, onclick: onclick }, label); }
+
+  function empty(main) {
+    add(main, [h('div', { class: 'welcome' },
+      h('h1', {}, 'Start the farm’s books'),
+      h('p', {}, 'Bring in the past years, join the books already kept in Google Drive, or begin with today’s first entry.'),
+      h('div', { class: 'actions start' },
+        button('Load history or backup file', 'primary', pickFile),
+        button('Load from Google Drive', '', function () { FP.drive.connectAndLoad(); })),
+      h('div', { class: 'actions start' },
+        button('Add a cost', '', function () { FP.forms.open('expense'); }),
+        button('Add a sale', '', function () { FP.forms.open('income'); })))]);
+  }
+
+  /* ---- overview ---- */
+  function statement(s, prev) {
+    function row(label, now, before, cls) {
+      return h('tr', { class: cls }, h('th', { scope: 'row' }, label), h('td', { class: 'num big' }, fmt.whole(now)),
+        prev ? h('td', { class: 'num before' }, fmt.whole(before)) : null);
+    }
+    return h('table', { class: 'statement' },
+      h('thead', {}, h('tr', {}, h('td', {}), h('th', { class: 'num', scope: 'col' }, s.year),
+        prev ? h('th', { class: 'num', scope: 'col' }, prev.year) : null)),
+      h('tbody', {},
+        row('Income', s.income, prev && prev.income),
+        row('Costs', s.expense, prev && prev.expense),
+        row(s.balance < 0 ? 'Short' : 'Left over', s.balance, prev && prev.balance, 'total' + (s.balance < 0 ? ' short' : ''))));
+  }
+
+  function perAcre(s) {
+    var box = h('section', { class: 'panel' }, h('h2', {}, 'Every acre in ' + s.year));
+    if (!s.acres) {
+      add(box, [h('p', {}, 'Enter the number of acres farmed in ' + s.year + ' to see income and cost per acre.'),
+        h('a', { class: 'btn', href: '#settings' }, 'Enter acres')]);
+      return box;
+    }
+    if (!s.income && !s.expense) return add(box, [h('p', {}, 'Nothing entered for this year yet.')]);
+    var scale = Math.max(s.income, s.expense);
+    var segs = FP.COST_GROUPS.map(function (g) { return { label: g.label, key: g.key, money: s.byGroup[g.key] }; })
+      .filter(function (g) { return g.money > 0; });
+    if (s.balance > 0) segs.push({ label: 'Left over', key: 'left', money: s.balance });
+    var bar = h('div', { class: 'acre-bar', role: 'img', 'aria-label': 'Income per acre ' + fmt.money(s.income / s.acres) + ', cost per acre ' + fmt.money(s.expense / s.acres) },
+      segs.map(function (g) {
+        var text = g.label + ': ' + fmt.money(g.money / s.acres) + ' an acre';
+        return h('span', { class: 'seg c-' + g.key, style: 'flex-grow:' + g.money / scale, title: text, tabindex: '0', 'data-tip': text });
+      }));
+    add(box, [
+      h('p', { class: 'acre-lead' }, h('strong', {}, fmt.money(s.income / s.acres)), ' came in and ',
+        h('strong', {}, fmt.money(s.expense / s.acres)), ' went out for each of ' + fmt.num(s.acres) + ' acres.'),
+      bar,
+      s.balance < 0 ? h('p', { class: 'short-note' }, 'Costs are ' + fmt.money(-s.balance / s.acres) + ' an acre above income so far.') : null,
+      h('table', { class: 'key' },
+        h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Where it went'), h('th', { class: 'num', scope: 'col' }, 'Per acre'), h('th', { class: 'num', scope: 'col' }, 'Total'))),
+        h('tbody', {}, segs.map(function (g) {
+          return h('tr', {}, h('th', { scope: 'row' }, h('i', { class: 'swatch c-' + g.key }), g.label),
+            h('td', { class: 'num' }, fmt.money(g.money / s.acres)), h('td', { class: 'num' }, fmt.whole(g.money)));
+        })))
+    ]);
+    return box;
+  }
+
+  function monthly(s) {
+    var max = Math.max.apply(null, s.months.map(function (m) { return Math.max(m.income, m.expense); }).concat([1]));
+    var step = Math.pow(10, Math.floor(Math.log10(max)));
+    if (max / step < 2) step /= 4; else if (max / step < 5) step /= 2;
+    var top = Math.ceil(max / step) * step;
+    var lines = [];
+    for (var v = 0; v <= top + 1e-6; v += step) lines.push(v);
+    function short(n) { return n >= 1e6 ? '$' + +(n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? '$' + Math.round(n / 1e3) + 'k' : '$' + Math.round(n); }
+    var tip = h('div', { class: 'tip', hidden: true, role: 'status' });
+    function show(i, col) {
+      var m = s.months[i];
+      tip.textContent = '';
+      add(tip, [h('strong', {}, MONTHS[i] + ' ' + s.year),
+        h('div', {}, h('i', { class: 'swatch c-in' }), fmt.money(m.income), ' income'),
+        h('div', {}, h('i', { class: 'swatch c-out' }), fmt.money(m.expense), ' costs')]);
+      tip.hidden = false;
+      tip.style.left = Math.min(Math.max(col.offsetLeft + col.offsetWidth / 2, 90), col.parentNode.offsetWidth - 90) + 'px';
+    }
+    return h('section', { class: 'panel' },
+      h('h2', {}, 'Month by month'),
+      h('p', { class: 'legend' }, h('span', {}, h('i', { class: 'swatch c-in' }), 'Income'), h('span', {}, h('i', { class: 'swatch c-out' }), 'Costs')),
+      h('div', { class: 'chart' },
+        h('div', { class: 'grid', 'aria-hidden': 'true' }, lines.map(function (v) {
+          return h('div', { class: 'gridline', style: 'bottom:' + (v / top * 100) + '%' }, h('span', {}, short(v)));
+        })),
+        h('div', { class: 'cols' }, s.months.map(function (m, i) {
+          return h('div', { class: 'col', tabindex: '0', 'aria-label': MONTHS[i] + ': income ' + fmt.money(m.income) + ', costs ' + fmt.money(m.expense),
+            onpointerenter: function (e) { show(i, e.currentTarget); }, onfocus: function (e) { show(i, e.currentTarget); },
+            onpointerleave: function () { tip.hidden = true; }, onblur: function () { tip.hidden = true; } },
+            h('div', { class: 'bars' },
+              h('span', { class: 'bar c-in', style: 'height:' + (m.income / top * 100) + '%' }),
+              h('span', { class: 'bar c-out', style: 'height:' + (m.expense / top * 100) + '%' })),
+            h('span', { class: 'month' }, h('b', {}, MONTHS[i].charAt(0)), h('em', {}, MONTHS[i].slice(1))));
+        })),
+        tip),
+      h('details', {}, h('summary', {}, 'Show as a table'),
+        h('table', { class: 'key' },
+          h('thead', {}, h('tr', {}, h('th', {}, 'Month'), h('th', { class: 'num' }, 'Income'), h('th', { class: 'num' }, 'Costs'))),
+          h('tbody', {}, s.months.map(function (m, i) {
+            return h('tr', {}, h('th', { scope: 'row' }, MONTHS[i]), h('td', { class: 'num' }, fmt.money(m.income)), h('td', { class: 'num' }, fmt.money(m.expense)));
+          })))),
+      state.basis === 'crop' ? h('p', { class: 'muted' }, 'Costs paid before this year for this crop show in January.') : null);
+  }
+
+  function byCrop(s) {
+    var box = h('section', { class: 'panel' }, h('h2', {}, 'Grain sold'));
+    if (!s.commodities.length) return add(box, [h('p', {}, 'No grain sales entered for ' + s.year + '.')]);
+    return add(box, [h('table', { class: 'key' },
+      h('thead', {}, h('tr', {}, h('th', {}, 'Crop'), h('th', { class: 'num' }, 'Bushels'), h('th', { class: 'num' }, 'Average $/bu'), h('th', { class: 'num' }, 'Income'))),
+      h('tbody', {}, s.commodities.map(function (c) {
+        return h('tr', {}, h('th', { scope: 'row' }, c.item), h('td', { class: 'num' }, fmt.num(Math.round(c.bushels))), h('td', { class: 'num' }, fmt.money(c.avg)), h('td', { class: 'num' }, fmt.whole(c.money)));
+      })),
+      h('tfoot', {}, h('tr', {}, h('th', { scope: 'row' }, 'All grain'), h('td', { class: 'num' }, fmt.num(Math.round(s.bushels))), h('td', { class: 'num' }, fmt.money(s.avgPrice)), h('td', { class: 'num' }, fmt.whole(s.grainMoney))))),
+      h('p', { class: 'muted' }, 'Bushels count grain sales only. Rebates, straw and custom work are in income but not in bushels.' +
+        (s.acres && s.bushels ? ' That is ' + fmt.num(Math.round(s.bushels / s.acres * 10) / 10) + ' bushels sold per acre.' : ''))]);
+  }
+
+  function byCategory(s) {
+    var box = h('section', { class: 'panel' }, h('h2', {}, 'Costs by category'));
+    if (!s.categories.length) return add(box, [h('p', {}, 'No costs entered for ' + s.year + '.')]);
+    var max = s.categories[0].money || 1;
+    return add(box, [h('table', { class: 'key hbars' }, h('tbody', {}, s.categories.map(function (c) {
+      return h('tr', {},
+        h('th', { scope: 'row' }, h('button', { type: 'button', class: 'linkish', onclick: function () {
+          state.costs = { q: '', category: c.item, party: '', crop: '', group: 'list' }; location.hash = '#costs';
+        } }, c.item)),
+        h('td', { class: 'track' }, h('span', { class: 'hbar', style: 'width:' + (Math.max(c.money, 0) / max * 100) + '%' })),
+        h('td', { class: 'num' }, fmt.whole(c.money)),
+        h('td', { class: 'num muted' }, s.acres ? fmt.money(c.money / s.acres) + '/ac' : ''));
+    })))]);
+  }
+
+  function needsLook(s) {
+    if (!s.needsLook.length) return null;
+    return h('section', { class: 'panel attention' }, h('h2', {}, 'Needs a look'),
+      h('ul', { class: 'rows' }, s.needsLook.map(function (n) {
+        var r = store.data.records[n.id];
+        return h('li', {}, h('button', { type: 'button', class: 'row', onclick: function () { FP.forms.open(r.kind, r); } },
+          h('span', {}, h('strong', {}, r.item || r.party), ' ', h('span', { class: 'muted' }, [r.party, fmt.date(r.date)].filter(Boolean).join(', '))),
+          h('span', { class: 'flag' }, n.why)));
+      })));
+  }
+
+  function overview(main) {
+    var y = year();
+    var s = FP.summary(store.data, y, state.basis);
+    var prev = yearList().indexOf(y - 1) >= 0 ? FP.summary(store.data, y - 1, state.basis) : null;
+    var basis = h('select', { id: 'basis', onchange: function (e) { state.basis = e.target.value; localStorage.setItem('farmpro.basis', state.basis); FP.render(); } },
+      h('option', { value: 'paid' }, 'year it was paid'), h('option', { value: 'crop' }, 'crop year it is for'));
+    basis.value = state.basis;
+    add(main, [
+      head(FP.setting(store.data, 'farmName', 'Overview'),
+        button('Add cost', 'primary', function () { FP.forms.open('expense'); }),
+        button('Add sale', 'primary', function () { FP.forms.open('income'); })),
+      h('div', { class: 'overview' },
+        h('div', { class: 'ledger' }, statement(s, prev),
+          h('label', { class: 'basis' }, 'Count each cost in the ', basis)),
+        perAcre(s), needsLook(s), monthly(s), byCrop(s), byCategory(s))
+    ]);
+  }
+
+  /* ---- lists ---- */
+  function options(values, all, current, onchange, id) {
+    var el = h('select', { id: id, 'aria-label': all, onchange: function (e) { onchange(e.target.value); } },
+      h('option', { value: '' }, all), values.map(function (v) { return h('option', { value: v[0] }, v[1]); }));
+    el.value = current;
+    return el;
+  }
+  function distinct(list, key) {
+    var set = {};
+    list.forEach(function (r) { if (r[key]) set[r[key]] = 1; });
+    return Object.keys(set).sort().map(function (v) { return [v, v]; });
+  }
+  function matches(r, q) {
+    return !q || [r.item, r.party, r.notes, r.category, r.crop, r.field, r.by, r.total].join(' ').toLowerCase().indexOf(q.toLowerCase()) >= 0;
+  }
+  function segmented(current, choices, onpick) {
+    return h('div', { class: 'segmented', role: 'group', 'aria-label': 'Show as' }, choices.map(function (c) {
+      return h('button', { type: 'button', id: 'seg-' + c[0], 'aria-pressed': String(current === c[0]), onclick: function () { onpick(c[0]); } }, c[1]);
+    }));
+  }
+
+  function grouped(list, key, label, qtyHead) {
+    var g = {};
+    list.forEach(function (r) {
+      var k = key(r) || '(blank)';
+      var row = g[k] = g[k] || { k: k, n: 0, money: 0, qty: 0, units: {} };
+      row.n++; row.money += r.total || 0; row.qty += r.qty || 0; row.units[r.unit || ''] = 1;
+    });
+    var rows = Object.keys(g).map(function (k) { return g[k]; }).sort(function (a, b) { return b.money - a.money; });
+    return h('table', { class: 'key' },
+      h('thead', {}, h('tr', {}, h('th', {}, label), h('th', { class: 'num' }, 'Entries'), qtyHead ? h('th', { class: 'num' }, 'Quantity') : null, h('th', { class: 'num' }, 'Total'))),
+      h('tbody', {}, rows.map(function (r) {
+        var units = Object.keys(r.units);
+        return h('tr', {}, h('th', { scope: 'row' }, r.k), h('td', { class: 'num' }, r.n),
+          qtyHead ? h('td', { class: 'num' }, units.length === 1 && r.qty ? fmt.num(r.qty) + ' ' + units[0] : 'mixed units') : null,
+          h('td', { class: 'num' }, fmt.money(r.money)));
+      })));
+  }
+
+  function records(kind, list) {
+    var cost = kind === 'expense';
+    return h('table', { class: 'records' },
+      h('thead', {}, h('tr', {}, h('th', {}, 'Date'), h('th', {}, cost ? 'Product' : 'Item'), h('th', {}, cost ? 'Supplier' : 'Buyer'),
+        h('th', { class: 'num' }, 'Quantity'), h('th', { class: 'num' }, '$ per unit'), h('th', { class: 'num' }, 'Total'), h('th', {}, cost ? 'Category' : 'Kind'))),
+      h('tbody', {}, list.map(function (r) {
+        function go() { FP.forms.open(kind, store.data.records[r.id]); }
+        return h('tr', { onclick: go },
+          h('td', { class: 'd' }, fmt.date(r.date)),
+          h('td', { class: 'i' }, h('button', { type: 'button', class: 'linkish', onclick: function (e) { e.stopPropagation(); go(); } }, r.item || '(no name)')),
+          h('td', { class: 'p' }, r.party),
+          h('td', { class: 'num q' }, r.qty ? fmt.num(r.qty) + ' ' + r.unit : ''),
+          h('td', { class: 'num u' }, r.qty && r.total ? fmt.money(r.total / r.qty) : ''),
+          h('td', { class: 'num t' }, r.total ? fmt.money(r.total) : h('span', { class: 'flag' }, 'No amount')),
+          h('td', { class: 'c' }, cost ? r.category : FP.INCOME_TYPES[r.type]));
+      })));
+  }
+
+  function listView(main, kind) {
+    var cost = kind === 'expense';
+    var f = cost ? state.costs : state.sales;
+    var y = year();
+    var basis = cost ? state.basis : 'paid';
+    var all = FP.list(store.data, kind).filter(function (r) { return FP.yearOf(r, basis) === y; }).sort(byDate);
+    var out = h('div', {});
+    var shown = [];
+
+    function fill() {
+      shown = all.filter(function (r) {
+        return matches(r, f.q) && (cost
+          ? (!f.category || r.category === f.category) && (!f.party || r.party === f.party) && (!f.crop || r.crop === f.crop)
+          : (!f.type || r.type === f.type) && (!f.party || r.party === f.party) && (!f.item || r.item === f.item));
+      });
+      out.textContent = '';
+      var acres = FP.num(FP.setting(store.data, 'acres:' + y, null));
+      var total = sum(shown);
+      out.appendChild(h('p', { class: 'tally' }, h('strong', {}, fmt.money(total)), ' across ' + shown.length + (shown.length === 1 ? ' entry' : ' entries') +
+        (cost && acres ? ', ' + fmt.money(total / acres) + ' an acre' : '')));
+      if (!shown.length) return out.appendChild(h('p', {}, all.length ? 'Nothing matches. Clear the search or filters.' : 'Nothing entered for ' + y + ' yet.'));
+      var table;
+      if (f.group === 'list') table = records(kind, shown);
+      else if (cost) {
+        table = f.group === 'category' ? grouped(shown, function (r) { return r.category; }, 'Category')
+          : f.group === 'party' ? grouped(shown, function (r) { return r.party; }, 'Supplier')
+            : grouped(shown, function (r) { return r.item; }, 'Product', true);
+      } else {
+        table = f.group === 'party' ? grouped(shown, function (r) { return r.party; }, 'Buyer')
+          : grouped(shown, function (r) { return r.item; }, 'Item', true);
+      }
+      out.appendChild(table);
+    }
+
+    function filter(key) { return function (v) { f[key] = v; fill(); }; }
+    add(main, [
+      head(cost ? 'Inputs and costs ' + y : 'Sales and income ' + y,
+        button('Export CSV', '', function () { (cost ? exportCosts : exportSales)(shown); }),
+        button(cost ? 'Add cost' : 'Add sale', 'primary', function () { FP.forms.open(kind); })),
+      h('div', { class: 'filters' },
+        h('input', { type: 'search', id: 'search', placeholder: 'Search', 'aria-label': 'Search', value: f.q, oninput: function (e) { filter('q')(e.target.value); } }),
+        cost ? [options(distinct(all, 'category'), 'All categories', f.category, filter('category'), 'f-category'),
+          options(distinct(all, 'party'), 'All suppliers', f.party, filter('party'), 'f-party'),
+          options(distinct(all, 'crop'), 'All crops', f.crop, filter('crop'), 'f-crop')]
+          : [options(Object.keys(FP.INCOME_TYPES).map(function (k) { return [k, FP.INCOME_TYPES[k]]; }), 'All kinds', f.type, filter('type'), 'f-type'),
+            options(distinct(all, 'party'), 'All buyers', f.party, filter('party'), 'f-party'),
+            options(distinct(all, 'item'), 'All crops and items', f.item, filter('item'), 'f-item')]),
+      segmented(f.group, cost ? [['list', 'Each entry'], ['category', 'By category'], ['party', 'By supplier'], ['item', 'By product']]
+        : [['list', 'Each entry'], ['party', 'By buyer'], ['item', 'By crop or item']], function (g) { f.group = g; FP.render(); }),
+      cost && basis === 'crop' ? h('p', { class: 'muted' }, 'Showing costs for the ' + y + ' crop year. Change this on the overview.') : null,
+      out
+    ]);
+    fill();
+  }
+
+  /* ---- bins ---- */
+  function bins(main) {
+    var y = year();
+    var rows = FP.list(store.data, 'bin').filter(function (r) { return r.year === y; })
+      .sort(function (a, b) { return a.item.localeCompare(b.item, undefined, { numeric: true }); });
+    add(main, [
+      head('Bins and production ' + y, button('Add crop', 'primary', function () { FP.forms.open('bin', null, { year: y, unit: 'bu' }); })),
+      !rows.length
+        ? h('p', {}, 'Record what each crop or variety yielded and how much was used on the farm. The app works out what is left.')
+        : h('table', { class: 'key' },
+          h('thead', {}, h('tr', {}, h('th', {}, 'Crop or variety'), h('th', { class: 'num' }, 'Harvested'), h('th', { class: 'num' }, 'Used'), h('th', { class: 'num' }, 'Net'))),
+          h('tbody', {}, rows.map(function (r) {
+            return h('tr', {}, h('th', { scope: 'row' }, h('button', { type: 'button', class: 'linkish', onclick: function () { FP.forms.open('bin', r); } }, r.item)),
+              h('td', { class: 'num' }, fmt.num(r.total) + ' ' + r.unit), h('td', { class: 'num' }, fmt.num(r.used)),
+              h('td', { class: 'num' }, fmt.num((r.total || 0) - (r.used || 0))));
+          })))
+    ]);
+  }
+
+  /* ---- settings ---- */
+  function settings(main) {
+    var thisYear = new Date().getFullYear();
+    var yrs = yearList().slice();
+    [thisYear, thisYear + 1].forEach(function (y) { if (yrs.indexOf(y) < 0) yrs.push(y); });
+    yrs.sort(function (a, b) { return b - a; });
+
+    var farm = h('section', { class: 'panel' }, h('h2', {}, 'Farm'),
+      h('label', { class: 'field' }, h('span', {}, 'Farm name'),
+        h('input', { id: 'farm-name', type: 'text', value: FP.setting(store.data, 'farmName', ''), onchange: function (e) { store.setSetting('farmName', e.target.value.trim()); } })),
+      h('label', { class: 'field' }, h('span', {}, 'Your name, shown on what you enter from this computer'),
+        h('input', { id: 'my-name', type: 'text', value: store.who, onchange: function (e) { store.who = e.target.value.trim(); localStorage.setItem('farmpro.me', store.who); } })),
+      h('h3', {}, 'Acres farmed'),
+      h('div', { class: 'acres' }, yrs.map(function (y) {
+        return h('label', { class: 'field' }, h('span', {}, y),
+          h('input', { id: 'acres-' + y, type: 'text', inputmode: 'decimal', value: FP.setting(store.data, 'acres:' + y, ''),
+            onchange: function (e) { store.setSetting('acres:' + y, FP.num(e.target.value)); } }));
+      })));
+
+    var files = h('section', { class: 'panel' }, h('h2', {}, 'Files'),
+      h('p', {}, 'A backup file holds everything. It works without Google Drive and is a good extra safety net.'),
+      h('div', { class: 'actions start' },
+        button('Download backup file', '', downloadBackup),
+        button('Load history or backup file', '', pickFile)),
+      h('h3', {}, 'Erase'),
+      h('p', {}, 'Removes every record, on this computer and, at the next backup, on the others.'),
+      h('div', { class: 'actions start' }, button('Erase all records', 'danger-quiet', function () {
+        ui.confirm('Erase all records?', 'Download a backup file first if you may want these records again.', 'Erase everything', true).then(function (ok) {
+          if (ok) store.replaceAll(Object.assign(FP.emptyData(), { settings: FP.clone(store.data.settings) }), 'erased all records');
+        });
+      })));
+
+    var log = h('section', { class: 'panel' }, h('h2', {}, 'Recent changes'),
+      store.data.log.length ? h('ul', { class: 'log' }, store.data.log.slice(-25).reverse().map(function (e) {
+        return h('li', {}, h('span', { class: 'muted' }, fmt.when(e.t)), ' ', e.text);
+      })) : h('p', { class: 'muted' }, 'No changes yet.'));
+
+    add(main, [head('Settings'), h('div', { class: 'settings' }, farm, FP.drive.pane(FP.render), files, log)]);
+  }
+
+  FP.views = {
+    state: state, year: year, yearList: yearList, setYear: setYear, pickFile: pickFile, downloadBackup: downloadBackup,
+    empty: empty, overview: overview, costs: function (m) { listView(m, 'expense'); }, sales: function (m) { listView(m, 'income'); },
+    bins: bins, settings: settings
+  };
+})();

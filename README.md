@@ -1,0 +1,80 @@
+# Farm Pro
+
+Farm income, costs and crop inputs for farm managers. It runs in the browser on computers and phones,
+works offline, and backs up to (and syncs through) a Google Drive folder.
+
+**This repository is public.** Never commit farm records, spreadsheets or backup files.
+
+## Set it up
+
+### 1. Put it online (GitHub Pages)
+
+In this repository: **Settings → Pages → Build and deployment → Deploy from a branch**, pick the branch
+and the `/ (root)` folder, then **Save**. After a minute the app is at `https://<owner>.github.io/<repository>/`.
+There is nothing to build.
+
+### 2. Get a Google Client ID (once)
+
+1. At [console.cloud.google.com](https://console.cloud.google.com) create a project.
+2. **APIs & Services → Library:** turn on the **Google Drive API**.
+3. **OAuth consent screen:** if the managers are all on one Google Workspace domain, choose **Internal**.
+   Otherwise choose **External** and add each manager's Google address as a **test user**. While an External
+   app is in testing, Google asks people to approve access again every 7 days.
+4. **Credentials → Create credentials → OAuth client ID → Web application.** Under
+   **Authorized JavaScript origins** add `https://<owner>.github.io` (no path).
+5. Put the Client ID in `js/config.js` (it is not a secret) or paste it into Settings on each computer.
+
+### 3. First computer
+
+1. Open the app, then **Load history or backup file** and pick your history file.
+2. **Settings → Connect**, then **Choose folder…**. Create a folder such as "Farm Pro backups".
+3. In Google Drive, share that folder with each manager and give them **Editor** access.
+
+### 4. Each manager
+
+Open the app and press **Load from Google Drive**, sign in, and it finds the shared folder. On a phone, use the
+browser's **Add to Home Screen**. In Settings, enter your name so your entries are marked.
+
+## Using it
+
+| Screen | What it is for |
+|---|---|
+| Overview | Income, costs and what is left, per acre, by month, by crop and by category |
+| Costs | Every input and expense, with search, filters and totals by category, supplier or product |
+| Sales | Grain sales, seed rebates, screenings, straw and custom work |
+| Bins | Harvested, used and net for each crop or variety |
+| Settings | Farm name, acres for each year, Google Drive, backup files |
+
+The badge in the top bar answers "is my data safe?". Changes go to Drive one minute after the last edit,
+with a dated copy for each day (14 by default).
+
+A cost bought in the fall for next year's crop can be marked with its **crop year**. The overview can count
+costs either in the year they were paid or in their crop year.
+
+## Bringing in spreadsheets
+
+`tools/xls_to_backup.py` turns the yearly "grain expense / grain sales" workbooks into a history file and
+checks that its totals match the workbook's REPORT sheet. It needs LibreOffice and `openpyxl`:
+
+```bash
+python3 -I tools/xls_to_backup.py farm-pro-history.json.gz BOOK_2025.XLS BOOK_2026.XLS --fields "North,South"
+```
+
+Categories are guessed from product names, so look them over after loading.
+
+## Working on it
+
+Plain HTML, CSS and JavaScript with no build step.
+
+```bash
+node --test tests/core.test.js
+node tests/e2e.js
+```
+
+The second command needs Playwright and uses a stand-in for Google Drive.
+
+The sync follows the SwineOS hand-off, with two differences: a backup found in Drive is always merged rather
+than copied over what is here (so two computers saving in the same second lose nothing), and each setting
+keeps its own newest value. The claude.ai Artifact mode from the hand-off is not included.
+
+Fonts are Barlow, under the licence in `fonts/OFL.txt`.

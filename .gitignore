@@ -1,0 +1,9 @@
+# Farm records must never be committed: this repository is public.
+*.xls
+*.XLS
+*.xlsx
+*.csv
+*.json.gz
+farm-pro-backup*
+farm-pro-history*
+node_modules/

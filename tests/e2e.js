@@ -1,0 +1,257 @@
+// node tests/e2e.js
+// Runs the app in Chromium against a stand-in Google Drive, with made-up data only.
+const { chromium } = require('playwright');
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const zlib = require('zlib');
+const assert = require('assert');
+
+const ROOT = path.join(__dirname, '..');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
+
+/* ---- stand-in Google ---- */
+const files = new Map();
+let clock = Date.parse('2026-01-01T00:00:00Z'), nextId = 0;
+const stamp = () => new Date(clock += 1000).toISOString();
+function put(f) { const file = Object.assign({ id: 'id' + (++nextId), mimeType: 'application/gzip', appProperties: {}, parents: ['root'] }, f, { modifiedTime: stamp() }); files.set(file.id, file); return file; }
+files.set('root', { id: 'root', name: 'My Drive', mimeType: 'application/vnd.google-apps.folder', parents: [] });
+files.set('farm', { id: 'farm', name: 'Farm books', mimeType: 'application/vnd.google-apps.folder', parents: ['root'] });
+const meta = (f) => ({ id: f.id, name: f.name, mimeType: f.mimeType, parents: f.parents, appProperties: f.appProperties, modifiedTime: f.modifiedTime, size: f.content ? String(f.content.length) : undefined, webViewLink: 'https://drive.google.com/file/' + f.id });
+const backups = (kind) => [...files.values()].filter((f) => f.appProperties && f.appProperties.farmpro === kind);
+const readBackup = (f) => JSON.parse(zlib.gunzipSync(f.content));
+
+let beforeUpload = null;
+async function drive(route) {
+  const req = route.request(), url = new URL(req.url()), method = req.method();
+  const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
+  if (req.headers().authorization !== 'Bearer tok') return json({ error: {} }, 401);
+  const p = url.pathname;
+  if (p === '/drive/v3/about') return json({ user: { emailAddress: 'owner@example.com' } });
+  if (p === '/drive/v3/drives') return json({ drives: [] });
+  if (p.startsWith('/upload/drive/v3/files')) {
+    const boundary = '--' + /boundary=(\S+)/.exec(req.headers()['content-type'])[1];
+    const body = req.postDataBuffer();
+    const first = body.indexOf('\r\n\r\n') + 4, mid = body.indexOf('\r\n' + boundary, first);
+    const info = JSON.parse(body.subarray(first, mid).toString());
+    const start = body.indexOf('\r\n\r\n', mid + 2) + 4, end = body.lastIndexOf('\r\n' + boundary + '--');
+    const content = Buffer.from(body.subarray(start, end));
+    const id = p.split('/')[5];
+    if (beforeUpload) { const hook = beforeUpload; await hook(info); }
+    if (method === 'PATCH') {
+      const f = files.get(id);
+      Object.assign(f, { content, appProperties: info.appProperties, modifiedTime: stamp() });
+      return json(meta(f));
+    }
+    return json(meta(put(Object.assign(info, { content }))));
+  }
+  const one = /^\/drive\/v3\/files\/([^/]+)$/.exec(p);
+  if (one) {
+    const f = files.get(decodeURIComponent(one[1]));
+    if (!f) return json({ error: {} }, 404);
+    if (method === 'DELETE') { files.delete(f.id); return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } }); }
+    if (url.searchParams.get('alt') === 'media') return route.fulfill({ status: 200, contentType: 'application/gzip', headers: { 'access-control-allow-origin': '*' }, body: f.content });
+    return json(meta(f));
+  }
+  if (p === '/drive/v3/files' && method === 'POST') return json(meta(put(req.postDataJSON())));
+  if (p === '/drive/v3/files') {
+    const q = url.searchParams.get('q');
+    const parent = /'([^']+)' in parents/.exec(q), tag = /appProperties has \{ key='(\w+)' and value='(\w+)' \}/.exec(q), mime = /mimeType='([^']+)'/.exec(q);
+    let out = [...files.values()].filter((f) => f.id !== 'root' && (!/sharedWithMe = true/.test(q) || f.shared) &&
+      (!parent || f.parents.includes(parent[1])) && (!tag || (f.appProperties || {})[tag[1]] === tag[2]) && (!mime || f.mimeType === mime[1]));
+    if ((url.searchParams.get('orderBy') || '').startsWith('modifiedTime')) out.sort((a, b) => b.modifiedTime.localeCompare(a.modifiedTime));
+    return json({ files: out.map(meta) });
+  }
+  json({ error: {} }, 400);
+}
+
+const GIS = `window.google = { accounts: { oauth2: {
+  initTokenClient: (o) => ({ requestAccessToken: () => {
+    const blocked = window.__needClick && !navigator.userActivation.isActive;
+    setTimeout(() => blocked ? o.error_callback({ type: 'popup_failed_to_open' }) : o.callback({ access_token: 'tok', expires_in: 3600 }), 5);
+  } }),
+  revoke: (t, cb) => cb && cb() } } };`;
+
+/* ---- computers ---- */
+let browser, base;
+const problems = [];
+async function computer(name, opts = {}) {
+  const context = await browser.newContext(Object.assign({ serviceWorkers: 'block' }, opts));
+  await context.route('https://accounts.google.com/**', (r) => r.fulfill({ contentType: 'text/javascript', body: GIS }));
+  await context.route('https://www.googleapis.com/**', drive);
+  await context.addInitScript(() => {
+    if (!localStorage.getItem('farmpro.drive')) localStorage.setItem('farmpro.drive', JSON.stringify({ clientId: 'test.apps.googleusercontent.com' }));
+  });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => problems.push(name + ': ' + e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !/ERR_INTERNET_DISCONNECTED/.test(m.text())) problems.push(name + ': ' + m.text()); });
+  await page.goto(base);
+  await page.waitForSelector('#main');
+  return { page, context };
+}
+const connect = (c) => c.page.evaluate(async () => { await FP.drive.connect(); await FP.drive.setFolder({ id: 'farm', name: 'Farm books' }); });
+const sync = (c) => c.page.evaluate(() => FP.drive.sync());
+const up = (c) => c.page.evaluate(() => FP.drive.backupNow(false));
+const items = (c) => c.page.evaluate(() => FP.list(FP.store.data, 'expense').map((r) => r.item).sort());
+const addCost = (c, item, extra) => c.page.evaluate(([item, extra]) => FP.store.saveRecord(Object.assign({ kind: 'expense', date: '2026-04-01', item, party: 'Co-op', total: 100, category: 'Seed' }, extra)), [item, extra]);
+const idOf = (c, item) => c.page.evaluate((item) => FP.list(FP.store.data, 'expense').find((r) => r.item === item).id, item);
+const badge = (c) => c.page.locator('header .badge').textContent();
+function step(text) { console.log('ok  ' + text); }
+
+(async () => {
+  const server = http.createServer((req, res) => {
+    const file = path.join(ROOT, decodeURIComponent(req.url.split('?')[0]).replace(/\/$/, '/index.html'));
+    if (!file.startsWith(ROOT) || !fs.existsSync(file)) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' });
+    fs.createReadStream(file).pipe(res);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  base = 'http://localhost:' + server.address().port + '/';
+  browser = await chromium.launch();
+
+  const a = await computer('A'), b = await computer('B');
+  await addCost(a, 'first');
+  await connect(a); await connect(b);
+  assert.deepStrictEqual(await items(b), ['first']);
+  assert.strictEqual(backups('main').length, 1);
+  step('a second computer loads what the first backed up');
+
+  await a.context.setOffline(true); await b.context.setOffline(true);
+  await addCost(a, 'x'); await addCost(b, 'y');
+  assert.match(await badge(a), /Offline/);
+  await a.context.setOffline(false);
+  await a.page.waitForFunction(() => FP.drive.status.state === 'saved', null, { timeout: 15000 });
+  await b.context.setOffline(false);
+  await b.page.waitForFunction(() => FP.drive.status.state === 'saved', null, { timeout: 15000 });
+  await sync(a);
+  assert.deepStrictEqual(await items(a), ['first', 'x', 'y']);
+  assert.deepStrictEqual(await items(b), ['first', 'x', 'y']);
+  step('offline entries go up by themselves and both computers end with everything');
+
+  const x = await idOf(a, 'x');
+  await a.page.evaluate((id) => FP.store.saveRecord({ id, total: 111 }), x);
+  await b.page.evaluate((id) => FP.store.saveRecord({ id, total: 222 }), x);
+  await up(a); await up(b); await sync(a);
+  assert.strictEqual(await a.page.evaluate((id) => FP.store.data.records[id].total, x), 222);
+  step('the later edit of the same entry wins everywhere');
+
+  await a.page.evaluate((id) => FP.store.deleteRecord(id), await idOf(a, 'y'));
+  await up(a); await sync(b);
+  assert.deepStrictEqual(await items(b), ['first', 'x']);
+  step('a deletion stays deleted on the other computer');
+
+  // both read, then A writes, then B overwrites A before A has looked again
+  await addCost(a, 'same-a'); await addCost(b, 'same-b');
+  await Promise.all([up(a), up(b)]);
+  await sync(a); await sync(b); await sync(a);
+  const all = ['first', 'same-a', 'same-b', 'x'];
+  assert.deepStrictEqual(await items(a), all);
+  assert.deepStrictEqual(await items(b), all);
+  assert.deepStrictEqual(readBackup(backups('main')[0]).records.map((r) => r.item).sort(), all);
+  step('two computers saving at the same moment both keep their entries');
+
+  // the hard version: the other copy lands between this computer reading and writing
+  await addCost(a, 'race-a'); await addCost(b, 'race-b');
+  beforeUpload = async () => {
+    beforeUpload = null;
+    await up(b);
+  };
+  await up(a); await sync(b); await sync(a); await sync(b);
+  const raced = [...all, 'race-a', 'race-b'].sort();
+  assert.deepStrictEqual(await items(a), raced);
+  assert.deepStrictEqual(await items(b), raced);
+  step('a save that is overwritten mid-upload is recovered at the next sync');
+
+  const empty = await computer('new');
+  const before = backups('main')[0].modifiedTime;
+  await empty.page.getByRole('button', { name: 'Load from Google Drive' }).click();
+  await empty.page.waitForFunction((n) => FP.list(FP.store.data, 'expense').length === n, raced.length);
+  assert.strictEqual(backups('main')[0].modifiedTime, before);
+  step('a new computer finds the folder and loads without uploading over it');
+
+  // restore an earlier daily copy through the screens
+  const daily = backups('daily');
+  assert.strictEqual(daily.length, 1, 'one daily copy per day');
+  assert.deepStrictEqual(readBackup(daily[0]).records.map((r) => r.item), ['first']);
+  await a.page.evaluate(() => { location.hash = '#settings'; });
+  await a.page.getByRole('button', { name: 'Restore from Google Drive…' }).click();
+  await a.page.getByRole('button', { name: /Daily copy/ }).click();
+  await a.page.getByRole('button', { name: 'Replace records' }).click();
+  await a.page.waitForFunction(() => FP.list(FP.store.data, 'expense').length === 1 && FP.drive.status.state === 'saved');
+  await sync(b); await sync(empty);
+  assert.deepStrictEqual(await items(b), ['first']);
+  assert.deepStrictEqual(await items(empty), ['first']);
+  step('a restored daily copy is taken by the other computers, old entries stay gone');
+
+  await addCost(b, 'after-restore'); await up(b);
+  await a.page.evaluate(() => { const c = JSON.parse(localStorage.getItem('farmpro.drive')); c.tokenExp = 0; localStorage.setItem('farmpro.drive', JSON.stringify(c)); });
+  await a.context.addInitScript(() => { window.__needClick = true; });
+  await a.page.evaluate(() => { location.hash = '#overview'; });
+  await a.page.reload();
+  await a.page.waitForFunction(() => window.FP && FP.drive.status.state === 'paused', null, { timeout: 20000 });
+  assert.strictEqual(await a.page.locator('dialog, .banner').count(), 0, 'no error window on opening');
+  await a.page.mouse.click(5, 300);
+  await a.page.waitForFunction(() => FP.list(FP.store.data, 'expense').length === 2, null, { timeout: 15000 });
+  step('an expired sign-in renews on the first click and loads the newest backup');
+
+  // thousands of records
+  const size = await a.page.evaluate(async () => {
+    const d = FP.clone(FP.store.data);
+    for (let i = 0; i < 5000; i++) d.records['bulk' + i] = { id: 'bulk' + i, kind: 'expense', date: '2026-04-01', item: 'Product ' + (i % 40), party: 'Co-op', qty: i, unit: 'bags', total: i * 3.5, category: 'Seed', updated: FP.nowISO(), src: 'manual' };
+    const t = performance.now();
+    await FP.store.addFromFile(d);
+    await FP.drive.backupNow(false);
+    return { ms: Math.round(performance.now() - t), state: FP.drive.status.state };
+  });
+  assert.strictEqual(size.state, 'saved');
+  assert(backups('main')[0].content.length < 500000);
+  step(`5,000 entries back up in ${size.ms} ms as ${Math.round(backups('main')[0].content.length / 1024)} KB`);
+
+  // the screens themselves: load a history file, add a cost, choose a folder, back up now
+  const ui = await computer('ui');
+  const now = new Date().toISOString();
+  const history = path.join(require('os').tmpdir(), 'farmpro-e2e-history.json.gz');
+  fs.writeFileSync(history, zlib.gzipSync(JSON.stringify({ app: 'farmpro', version: 1, savedAt: now, replacedAt: '', tombs: {}, log: [],
+    settings: { farmName: { v: 'Test Farm', u: now }, 'acres:2026': { v: 100, u: now } },
+    records: [{ id: 'imp-1', kind: 'expense', date: '2026-03-01', item: 'Urea', party: 'Co-op', qty: 2, unit: 'tonne', total: 1000, category: 'Fertilizer', src: 'import', updated: now },
+      { id: 'imp-2', kind: 'income', type: 'grain', date: '2026-04-01', item: 'Wheat', party: 'Elevator', qty: 500, unit: 'bu', total: 4000, src: 'import', updated: now }] })));
+  const [chooser] = await Promise.all([ui.page.waitForEvent('filechooser'), ui.page.getByRole('button', { name: 'Load history or backup file' }).click()]);
+  await chooser.setFiles(history);
+  await ui.page.locator('.statement').waitFor();
+  assert.match(await ui.page.locator('.statement').innerText(), /\$4,000[\s\S]*\$1,000[\s\S]*\$3,000/);
+  assert.match(await ui.page.locator('.acre-lead').innerText(), /\$40\.00 came in and \$10\.00/);
+  await ui.page.getByRole('button', { name: 'Add cost' }).click();
+  const form = ui.page.locator('dialog');
+  await form.getByLabel('Product or service').fill('Urea');
+  await form.getByLabel('Product or service').blur();
+  assert.strictEqual(await form.getByLabel('Supplier').inputValue(), 'Co-op');
+  assert.strictEqual(await form.getByLabel('Category').inputValue(), 'Fertilizer');
+  await form.getByLabel('Total $').fill('abc');
+  await form.getByRole('button', { name: 'Save', exact: true }).click();
+  assert.match(await form.getByRole('alert').innerText(), /needs to be a number/);
+  await form.getByLabel('Total $').fill('500');
+  await form.getByRole('button', { name: 'Save', exact: true }).click();
+  await ui.page.waitForFunction(() => /\$1,500/.test(document.querySelector('.statement').innerText));
+  step('a history file loads and a cost can be added from the screens');
+
+  files.clear();
+  files.set('root', { id: 'root', name: 'My Drive', mimeType: 'application/vnd.google-apps.folder', parents: [] });
+  files.set('farm', { id: 'farm', name: 'Farm books', mimeType: 'application/vnd.google-apps.folder', parents: ['root'] });
+  files.set('theirs', { id: 'theirs', name: 'Owner folder', mimeType: 'application/vnd.google-apps.folder', parents: ['elsewhere'], shared: true });
+  await ui.page.evaluate(() => { location.hash = '#settings'; });
+  await ui.page.getByRole('button', { name: 'Choose folder…' }).click();
+  const picker = ui.page.locator('dialog');
+  await picker.getByRole('button', { name: 'Owner folder shared with you' }).waitFor();
+  await picker.getByRole('button', { name: 'Farm books', exact: true }).dblclick();
+  await picker.getByRole('button', { name: 'Use this folder' }).click();
+  await ui.page.waitForFunction(() => FP.drive.status.state === 'saved');
+  await ui.page.getByRole('button', { name: 'Back up now' }).click();
+  await ui.page.getByRole('heading', { name: 'Backed up' }).waitFor();
+  assert.match(await ui.page.locator('dialog').innerText(), /My Drive \/ Farm books[\s\S]*owner@example\.com[\s\S]*Farm Pro backup - Test Farm\.json\.gz/);
+  fs.unlinkSync(history);
+  step('the folder browser and "Back up now" show where the backup went');
+
+  assert.deepStrictEqual(problems, []);
+  step('no script errors on any computer');
+  await browser.close(); server.close();
+})().catch(async (e) => { console.error(e); console.error(problems); process.exit(1); });
