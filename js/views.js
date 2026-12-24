@@ -218,7 +218,8 @@
       })),
       h('tfoot', {}, h('tr', {}, h('th', { scope: 'row' }, 'All grain'), h('td', { class: 'num' }, fmt.num(Math.round(s.bushels))), h('td', { class: 'num' }, fmt.money(s.avgPrice)), h('td', { class: 'num' }, fmt.whole(s.grainMoney))))),
       h('p', { class: 'muted' }, 'Bushels count grain sales only. Rebates, straw and custom work are in income but not in bushels.' +
-        (s.acres && s.bushels ? ' That is ' + fmt.num(Math.round(s.bushels / s.acres * 10) / 10) + ' bushels sold per acre.' : ''))]);
+        (s.acres && s.bushels ? ' That is ' + fmt.num(Math.round(s.bushels / s.acres * 10) / 10) + ' bushels sold per acre.' : '') +
+        (s.expense && s.bushels ? ' All costs come to ' + fmt.money(s.expense / s.bushels) + ' for each bushel sold.' : ''))]);
   }
 
   function byCategory(s) {
