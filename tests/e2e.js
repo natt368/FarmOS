@@ -164,7 +164,7 @@ function step(text) { console.log('ok  ' + text); }
 
   const empty = await computer('new');
   const before = backups('main')[0].modifiedTime;
-  await empty.page.evaluate(() => { location.hash = '#files'; });
+  await empty.page.evaluate(() => { location.hash = '#settings'; });
   await empty.page.getByRole('button', { name: 'Load from Google Drive' }).click();
   await empty.page.waitForFunction((n) => FP.list(FP.store.data, 'expense').length === n, raced.length);
   assert.strictEqual(backups('main')[0].modifiedTime, before);
@@ -208,16 +208,16 @@ function step(text) { console.log('ok  ' + text); }
   assert(backups('main')[0].content.length < 500000);
   step(`5,000 entries back up in ${size.ms} ms as ${Math.round(backups('main')[0].content.length / 1024)} KB`);
 
-  // the screens themselves: upload a spreadsheet, add a cost, choose a folder, back up now
+  // the screens themselves: upload a spreadsheet, add an expense, choose a folder, back up now
   const ui = await computer('ui', { acceptDownloads: true });
   const choose = async (page, button, file) => {
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: button }).click()]);
     await chooser.setFiles(file);
   };
-  // with nothing entered, the overview is still the overview; uploading lives on the Files tab
+  // with nothing entered, the overview is still the overview; uploading lives in Settings
   await ui.page.locator('.statement').waitFor();
   assert.strictEqual(await ui.page.getByRole('button', { name: /Upload/ }).count(), 0);
-  await ui.page.getByRole('link', { name: 'Files page' }).click();
+  await ui.page.locator('main').getByRole('link', { name: 'Settings' }).click();
   assert(await ui.page.getByRole('button', { name: 'Download backup (JSON)' }).isDisabled());
   const book = path.join(__dirname, 'fixtures', 'made-up-2030.xls');
   await choose(ui.page, 'Upload Excel spreadsheet', book);
@@ -225,14 +225,14 @@ function step(text) { console.log('ok  ' + text); }
   await preview.getByRole('button', { name: 'Add to Farm Pro' }).waitFor();
   await preview.getByLabel(/Farm locations/).fill('North');
   await preview.getByLabel(/Farm locations/).blur();
-  assert.match(await preview.innerText(), /2030 costs\s+4\s+\$30,500\.50\s+Matches[\s\S]*2030 sales\s+5\s+\$15,890\.25\s+Matches[\s\S]*10 new/);
+  assert.match(await preview.innerText(), /2030 income\s+5\s+\$15,890\.25\s+Matches[\s\S]*2030 expenses\s+4\s+\$30,500\.50\s+Matches[\s\S]*10 new/);
   await preview.getByRole('button', { name: 'Add to Farm Pro' }).click();
   await ui.page.locator('.statement').waitFor();
   assert.match(await ui.page.locator('.statement').innerText(), /\$15,890[\s\S]*\$30,50[01]/);
   assert.strictEqual(await ui.page.evaluate(() => FP.list(FP.store.data, 'expense').find((r) => r.item === 'DK 75 canola').field), 'North');
   step('an Excel spreadsheet uploads through the screens and matches its own totals');
 
-  await ui.page.getByRole('link', { name: 'Files', exact: true }).click();
+  await ui.page.locator('nav').getByRole('link', { name: 'Settings' }).click();
   await choose(ui.page, 'Upload Excel spreadsheet', book);
   await preview.getByText(/0 new, 10 already in Farm Pro/).waitFor();
   assert.strictEqual(await preview.getByLabel(/Farm locations/).inputValue(), 'North');
@@ -247,7 +247,7 @@ function step(text) { console.log('ok  ' + text); }
   const copy = JSON.parse(fs.readFileSync(saved, 'utf8'));
   assert.deepStrictEqual([copy.app, copy.records.length], ['farmpro', 10]);
   const other = await computer('other');
-  await other.page.evaluate(() => { location.hash = '#files'; });
+  await other.page.evaluate(() => { location.hash = '#settings'; });
   await choose(other.page, 'Upload backup (JSON)', saved);
   await other.page.locator('.statement').waitFor();
   assert.strictEqual(await other.page.evaluate(() => Object.keys(FP.store.data.records).length), 10);
@@ -255,7 +255,7 @@ function step(text) { console.log('ok  ' + text); }
   step('a JSON backup downloads, and uploading it on another computer brings everything back');
 
   await ui.page.evaluate(() => { location.hash = '#overview'; });
-  await ui.page.getByRole('button', { name: 'Add cost' }).click();
+  await ui.page.getByRole('button', { name: 'Add expense' }).click();
   const form = ui.page.locator('dialog');
   await form.getByLabel('Product or service').fill('46-0-0 Urea');
   await form.getByLabel('Product or service').blur();
@@ -268,7 +268,7 @@ function step(text) { console.log('ok  ' + text); }
   await form.getByLabel('Date').fill('2030-04-20');
   await form.getByRole('button', { name: 'Save', exact: true }).click();
   await ui.page.waitForFunction(() => /\$31,00[01]/.test(document.querySelector('.statement').innerText));
-  step('a cost can be added from the screens, filled in from the last purchase');
+  step('an expense can be added from the screens, filled in from the last purchase');
 
   files.clear();
   files.set('root', { id: 'root', name: 'My Drive', mimeType: 'application/vnd.google-apps.folder', parents: [] });

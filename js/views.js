@@ -1,4 +1,4 @@
-/* The screens: overview, costs, sales, bins, settings. */
+/* The screens: overview, income, expenses, bins, settings. */
 (function () {
   'use strict';
   var FP = window.FP, ui = FP.ui, h = ui.h, add = ui.add, fmt = ui.fmt, store = FP.store;
@@ -109,8 +109,8 @@
               h('thead', {}, h('tr', {}, h('th', {}, 'Found'), h('th', { class: 'num' }, 'Entries'),
                 h('th', { class: 'num' }, 'Total'), h('th', {}, 'REPORT page'))),
               h('tbody', {}, res.years.map(function (y) {
-                return [line(y.year, 'costs', y.costs, y.expense, y.sheetCosts),
-                  line(y.year, 'sales', y.sales, y.income, y.sheetIncome)];
+                return [line(y.year, 'income', y.sales, y.income, y.sheetIncome),
+                  line(y.year, 'expenses', y.costs, y.expense, y.sheetCosts)];
               }))),
             h('p', {}, h('strong', {}, parts.join(', ')), bins ? ' (including ' + bins + ' bin records).' : '.'),
             would.added && would.kept
@@ -148,7 +148,7 @@
     if (empty) return addThem().then(function () { location.hash = '#overview'; }, failed);
     ui.dialog('Load ' + name, function (body, close) {
       add(body, [
-        h('p', {}, 'This file holds ' + costs + ' costs and ' + sales + ' sales.'),
+        h('p', {}, 'This file holds ' + sales + ' income and ' + costs + ' expense entries.'),
         h('p', {}, h('strong', {}, 'Add'), ' keeps everything already here and adds what is missing.'),
         h('p', {}, h('strong', {}, 'Replace'), ' removes what is here, on every computer, and puts the file in its place.'),
         h('div', { class: 'actions' },
@@ -179,11 +179,11 @@
     ui.saveFile(name, '\ufeff' + [head].concat(rows).map(function (r) { return r.map(cell).join(','); }).join('\r\n'), 'text/csv');
   }
   function exportCosts(list) {
-    csv('farm-pro-costs-' + year() + '.csv', ['Date', 'Product', 'Supplier', 'Quantity', 'Unit', 'Total', 'Category', 'Crop', 'Crop year', 'Field', 'Notes', 'Entered by'],
+    csv('farm-pro-expenses-' + year() + '.csv', ['Date', 'Product', 'Supplier', 'Quantity', 'Unit', 'Total', 'Category', 'Crop', 'Crop year', 'Field', 'Notes', 'Entered by'],
       list.map(function (r) { return [r.date, r.item, r.party, r.qty, r.unit, r.total, r.category, r.crop, r.cropYear, r.field, r.notes, r.by]; }));
   }
   function exportSales(list) {
-    csv('farm-pro-sales-' + year() + '.csv', ['Date', 'Kind', 'Buyer', 'Item', 'Quantity', 'Unit', 'Cheque total', 'Contract price', 'Bushel weight', 'Protein', 'Dockage', 'Notes', 'Entered by'],
+    csv('farm-pro-income-' + year() + '.csv', ['Date', 'Kind', 'Buyer', 'Item', 'Quantity', 'Unit', 'Cheque total', 'Contract price', 'Bushel weight', 'Protein', 'Dockage', 'Notes', 'Entered by'],
       list.map(function (r) { return [r.date, FP.INCOME_TYPES[r.type], r.party, r.item, r.qty, r.unit, r.total, r.price, r.weight, r.protein, r.dockage, r.notes, r.by]; }));
   }
 
@@ -205,14 +205,14 @@
         prev ? h('th', { class: 'num', scope: 'col' }, prev.year) : null)),
       h('tbody', {},
         row('Income', s.income, prev && prev.income),
-        row('Costs', s.expense, prev && prev.expense),
+        row('Expenses', s.expense, prev && prev.expense),
         row(s.balance < 0 ? 'Short' : 'Left over', s.balance, prev && prev.balance, 'total' + (s.balance < 0 ? ' short' : ''))));
   }
 
   function perAcre(s) {
     var box = h('section', { class: 'panel' }, h('h2', {}, 'Every acre in ' + s.year));
     if (!s.acres) {
-      add(box, [h('p', {}, 'Enter the number of acres farmed in ' + s.year + ' to see income and cost per acre.'),
+      add(box, [h('p', {}, 'Enter the number of acres farmed in ' + s.year + ' to see income and expense per acre.'),
         h('a', { class: 'btn', href: '#settings' }, 'Enter acres')]);
       return box;
     }
@@ -221,7 +221,7 @@
     var segs = FP.COST_GROUPS.map(function (g) { return { label: g.label, key: g.key, money: s.byGroup[g.key] }; })
       .filter(function (g) { return g.money > 0; });
     if (s.balance > 0) segs.push({ label: 'Left over', key: 'left', money: s.balance });
-    var bar = h('div', { class: 'acre-bar', role: 'img', 'aria-label': 'Income per acre ' + fmt.money(s.income / s.acres) + ', cost per acre ' + fmt.money(s.expense / s.acres) },
+    var bar = h('div', { class: 'acre-bar', role: 'img', 'aria-label': 'Income per acre ' + fmt.money(s.income / s.acres) + ', expense per acre ' + fmt.money(s.expense / s.acres) },
       segs.map(function (g) {
         var text = g.label + ': ' + fmt.money(g.money / s.acres) + ' an acre';
         return h('span', { class: 'seg c-' + g.key, style: 'flex-grow:' + g.money / scale, title: text, tabindex: '0', 'data-tip': text });
@@ -230,7 +230,7 @@
       h('p', { class: 'acre-lead' }, h('strong', {}, fmt.money(s.income / s.acres)), ' came in and ',
         h('strong', {}, fmt.money(s.expense / s.acres)), ' went out for each of ' + fmt.num(s.acres) + ' acres.'),
       bar,
-      s.balance < 0 ? h('p', { class: 'short-note' }, 'Costs are ' + fmt.money(-s.balance / s.acres) + ' an acre above income so far.') : null,
+      s.balance < 0 ? h('p', { class: 'short-note' }, 'Expenses are ' + fmt.money(-s.balance / s.acres) + ' an acre above income so far.') : null,
       h('table', { class: 'key' },
         h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Where it went'), h('th', { class: 'num', scope: 'col' }, 'Per acre'), h('th', { class: 'num', scope: 'col' }, 'Total'))),
         h('tbody', {}, segs.map(function (g) {
@@ -258,19 +258,19 @@
       tip.textContent = '';
       add(tip, [h('strong', {}, MONTHS[i] + ' ' + s.year),
         h('div', {}, h('i', { class: 'swatch c-in' }), fmt.money(m.income), ' income'),
-        h('div', {}, h('i', { class: 'swatch c-out' }), fmt.money(m.expense), ' costs')]);
+        h('div', {}, h('i', { class: 'swatch c-out' }), fmt.money(m.expense), ' expenses')]);
       tip.hidden = false;
       tip.style.left = Math.min(Math.max(col.offsetLeft + col.offsetWidth / 2, 90), col.parentNode.offsetWidth - 90) + 'px';
     }
     return h('section', { class: 'panel' },
       h('h2', {}, 'Month by month'),
-      h('p', { class: 'legend' }, h('span', {}, h('i', { class: 'swatch c-in' }), 'Income'), h('span', {}, h('i', { class: 'swatch c-out' }), 'Costs')),
+      h('p', { class: 'legend' }, h('span', {}, h('i', { class: 'swatch c-in' }), 'Income'), h('span', {}, h('i', { class: 'swatch c-out' }), 'Expenses')),
       h('div', { class: 'chart' },
         h('div', { class: 'grid', 'aria-hidden': 'true' }, lines.map(function (v) {
           return h('div', { class: 'gridline', style: 'bottom:' + (v / top * 100) + '%' }, h('span', {}, short(v)));
         })),
         h('div', { class: 'cols' }, s.months.map(function (m, i) {
-          return h('div', { class: 'col', tabindex: '0', 'aria-label': MONTHS[i] + ': income ' + fmt.money(m.income) + ', costs ' + fmt.money(m.expense),
+          return h('div', { class: 'col', tabindex: '0', 'aria-label': MONTHS[i] + ': income ' + fmt.money(m.income) + ', expenses ' + fmt.money(m.expense),
             onpointerenter: function (e) { show(i, e.currentTarget); }, onfocus: function (e) { show(i, e.currentTarget); },
             onpointerleave: function () { tip.hidden = true; }, onblur: function () { tip.hidden = true; } },
             h('div', { class: 'bars' },
@@ -281,11 +281,11 @@
         tip),
       h('details', {}, h('summary', {}, 'Show as a table'),
         h('table', { class: 'key' },
-          h('thead', {}, h('tr', {}, h('th', {}, 'Month'), h('th', { class: 'num' }, 'Income'), h('th', { class: 'num' }, 'Costs'))),
+          h('thead', {}, h('tr', {}, h('th', {}, 'Month'), h('th', { class: 'num' }, 'Income'), h('th', { class: 'num' }, 'Expenses'))),
           h('tbody', {}, s.months.map(function (m, i) {
             return h('tr', {}, h('th', { scope: 'row' }, MONTHS[i]), h('td', { class: 'num' }, fmt.money(m.income)), h('td', { class: 'num' }, fmt.money(m.expense)));
           })))),
-      state.basis === 'crop' ? h('p', { class: 'muted' }, 'Costs paid before this year for this crop show in January.') : null);
+      state.basis === 'crop' ? h('p', { class: 'muted' }, 'Expenses paid before this year for this crop show in January.') : null);
   }
 
   function byCrop(s) {
@@ -299,17 +299,17 @@
       h('tfoot', {}, h('tr', {}, h('th', { scope: 'row' }, 'All grain'), h('td', { class: 'num' }, fmt.num(Math.round(s.bushels))), h('td', { class: 'num' }, fmt.money(s.avgPrice)), h('td', { class: 'num' }, fmt.whole(s.grainMoney))))),
       h('p', { class: 'muted' }, 'Bushels count grain sales only. Rebates, straw and custom work are in income but not in bushels.' +
         (s.acres && s.bushels ? ' That is ' + fmt.num(Math.round(s.bushels / s.acres * 10) / 10) + ' bushels sold per acre.' : '') +
-        (s.expense && s.bushels ? ' All costs come to ' + fmt.money(s.expense / s.bushels) + ' for each bushel sold.' : ''))]);
+        (s.expense && s.bushels ? ' All expenses come to ' + fmt.money(s.expense / s.bushels) + ' for each bushel sold.' : ''))]);
   }
 
   function byCategory(s) {
-    var box = h('section', { class: 'panel' }, h('h2', {}, 'Costs by category'));
-    if (!s.categories.length) return add(box, [h('p', {}, 'No costs entered for ' + s.year + '.')]);
+    var box = h('section', { class: 'panel' }, h('h2', {}, 'Expenses by category'));
+    if (!s.categories.length) return add(box, [h('p', {}, 'No expenses entered for ' + s.year + '.')]);
     var max = s.categories[0].money || 1;
     return add(box, [h('table', { class: 'key hbars' }, h('tbody', {}, s.categories.map(function (c) {
       return h('tr', {},
         h('th', { scope: 'row' }, h('button', { type: 'button', class: 'linkish', onclick: function () {
-          state.costs = { q: '', category: c.item, party: '', crop: '', group: 'list' }; location.hash = '#costs';
+          state.costs = { q: '', category: c.item, party: '', crop: '', group: 'list' }; location.hash = '#expenses';
         } }, c.item)),
         h('td', { class: 'track' }, h('span', { class: 'hbar', style: 'width:' + (Math.max(c.money, 0) / max * 100) + '%' })),
         h('td', { class: 'num' }, fmt.whole(c.money)),
@@ -337,13 +337,13 @@
     basis.value = state.basis;
     add(main, [
       head(FP.setting(store.data, 'farmName', 'Overview'),
-        button('Add cost', 'primary', function () { FP.forms.open('expense'); }),
-        button('Add sale', 'primary', function () { FP.forms.open('income'); })),
+        button('Add income', 'primary', function () { FP.forms.open('income'); }),
+        button('Add expense', 'primary', function () { FP.forms.open('expense'); })),
       store.hasRecords() ? null
-        : h('p', {}, 'Nothing entered yet. Bring in your spreadsheets or a backup on the ', h('a', { href: '#files' }, 'Files page'), '.'),
+        : h('p', {}, 'Nothing entered yet. Bring in your spreadsheets or a backup under ', h('a', { href: '#settings' }, 'Settings'), '.'),
       h('div', { class: 'overview' },
         h('div', { class: 'ledger' }, statement(s, prev),
-          h('label', { class: 'basis' }, 'Count each cost in the ', basis)),
+          h('label', { class: 'basis' }, 'Count each expense in the ', basis)),
         perAcre(s), needsLook(s), monthly(s), byCrop(s), byCategory(s))
     ]);
   }
@@ -441,9 +441,9 @@
 
     function filter(key) { return function (v) { f[key] = v; fill(); }; }
     add(main, [
-      head(cost ? 'Inputs and costs ' + y : 'Sales and income ' + y,
+      head(cost ? 'Expenses ' + y : 'Income ' + y,
         button('Export CSV', '', function () { (cost ? exportCosts : exportSales)(shown); }),
-        button(cost ? 'Add cost' : 'Add sale', 'primary', function () { FP.forms.open(kind); })),
+        button(cost ? 'Add expense' : 'Add income', 'primary', function () { FP.forms.open(kind); })),
       h('div', { class: 'filters' },
         h('input', { type: 'search', id: 'search', placeholder: 'Search', 'aria-label': 'Search', value: f.q, oninput: function (e) { filter('q')(e.target.value); } }),
         cost ? [options(distinct(all, 'category'), 'All categories', f.category, filter('category'), 'f-category'),
@@ -454,7 +454,7 @@
             options(distinct(all, 'item'), 'All crops and items', f.item, filter('item'), 'f-item')]),
       segmented(f.group, cost ? [['list', 'Each entry'], ['category', 'By category'], ['party', 'By supplier'], ['item', 'By product']]
         : [['list', 'Each entry'], ['party', 'By buyer'], ['item', 'By crop or item']], function (g) { f.group = g; FP.render(); }),
-      cost && basis === 'crop' ? h('p', { class: 'muted' }, 'Showing costs for the ' + y + ' crop year. Change this on the overview.') : null,
+      cost && basis === 'crop' ? h('p', { class: 'muted' }, 'Showing expenses for the ' + y + ' crop year. Change this on the overview.') : null,
       out
     ]);
     fill();
@@ -479,23 +479,6 @@
     ]);
   }
 
-  /* ---- files: everything that goes in or out ---- */
-  function files(main) {
-    var download = button('Download backup (JSON)', '', downloadBackup);
-    download.disabled = !store.hasRecords();
-    add(main, [head('Files'), h('div', { class: 'settings' },
-      h('section', { class: 'panel' }, h('h2', {}, 'Excel spreadsheet'),
-        h('p', {}, 'Bring in the yearly grain expense and sales spreadsheets (.xls or .xlsx). You can pick several at once. What is already here is kept.'),
-        h('div', { class: 'actions start' }, button('Upload Excel spreadsheet', 'primary', pickSpreadsheets))),
-      h('section', { class: 'panel' }, h('h2', {}, 'Backup file (JSON)'),
-        h('p', {}, 'Your own copy of everything, saved on this computer. Upload it again if you need it back.'),
-        h('div', { class: 'actions start' }, download, button('Upload backup (JSON)', '', pickBackup))),
-      h('section', { class: 'panel' }, h('h2', {}, 'Google Drive'),
-        h('p', {}, 'The everyday backup. Set it up under ', h('a', { href: '#settings' }, 'Settings'),
-          '. On a new computer, load the books that are already there.'),
-        h('div', { class: 'actions start' }, button('Load from Google Drive', '', function () { FP.drive.connectAndLoad(); }))))]);
-  }
-
   /* ---- settings ---- */
   function settings(main) {
     var thisYear = new Date().getFullYear();
@@ -515,6 +498,16 @@
             onchange: function (e) { store.setSetting('acres:' + y, FP.num(e.target.value)); } }));
       })));
 
+    var download = button('Download backup (JSON)', '', downloadBackup);
+    download.disabled = !store.hasRecords();
+    var files = h('section', { class: 'panel' }, h('h2', {}, 'Files'),
+      h('h3', {}, 'Excel spreadsheet'),
+      h('p', {}, 'Bring in the yearly income and expense spreadsheets (.xls or .xlsx). You can pick several at once. What is already here is kept.'),
+      h('div', { class: 'actions start' }, button('Upload Excel spreadsheet', 'primary', pickSpreadsheets)),
+      h('h3', {}, 'Backup file (JSON)'),
+      h('p', {}, 'Your own copy of everything, saved on this computer. Google Drive is the everyday backup.'),
+      h('div', { class: 'actions start' }, download, button('Upload backup (JSON)', '', pickBackup)));
+
     var erase = h('section', { class: 'panel' }, h('h2', {}, 'Erase'),
       h('p', {}, 'Removes every record, on this computer and, at the next backup, on the others.'),
       h('div', { class: 'actions start' }, button('Erase all records', 'danger-quiet', function () {
@@ -528,12 +521,12 @@
         return h('li', {}, h('span', { class: 'muted' }, fmt.when(e.t)), ' ', e.text);
       })) : h('p', { class: 'muted' }, 'No changes yet.'));
 
-    add(main, [head('Settings'), h('div', { class: 'settings' }, farm, FP.drive.pane(FP.render), erase, log)]);
+    add(main, [head('Settings'), h('div', { class: 'settings' }, files, farm, FP.drive.pane(FP.render), erase, log)]);
   }
 
   FP.views = {
     state: state, year: year, yearList: yearList, setYear: setYear, pickBackup: pickBackup, pickSpreadsheets: pickSpreadsheets, downloadBackup: downloadBackup,
-    files: files, overview: overview, costs: function (m) { listView(m, 'expense'); }, sales: function (m) { listView(m, 'income'); },
+    overview: overview, income: function (m) { listView(m, 'income'); }, expenses: function (m) { listView(m, 'expense'); },
     bins: bins, settings: settings
   };
 })();

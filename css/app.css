@@ -253,7 +253,7 @@ code { overflow-wrap: anywhere; background: var(--sky-soft); padding: 0 .25rem; 
   .records td.u:not(:empty)::after { content: ' each'; }
   .segmented { display: grid; grid-template-columns: 1fr 1fr; }
 }
-/* The narrowest phones still fit all six tabs. */
+/* The narrowest phones still fit every tab. */
 @media (max-width: 23rem) {
   .tabs { gap: 0; }
   .tabs a { font-size: .82rem; padding-left: .15rem; padding-right: .15rem; }

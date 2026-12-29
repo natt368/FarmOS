@@ -3,7 +3,7 @@
   'use strict';
   var FP = window.FP, ui = FP.ui, h = ui.h, add = ui.add, fmt = ui.fmt, store = FP.store, drive = FP.drive, views = FP.views;
 
-  var ROUTES = [['overview', 'Overview'], ['costs', 'Costs'], ['sales', 'Sales'], ['bins', 'Bins'], ['files', 'Files'], ['settings', 'Settings']];
+  var ROUTES = [['overview', 'Overview'], ['income', 'Income'], ['expenses', 'Expenses'], ['bins', 'Bins'], ['settings', 'Settings']];
   var saveFailed = false;
   var ready = false;
 
@@ -122,7 +122,7 @@
       store.onChange(function () { saveFailed = false; render(); paintBadges(); });
       store.onError(function () {
         saveFailed = true; paintBadges();
-        ui.toast('Not saved. Download a backup file now, from Files.', true);
+        ui.toast('Not saved. Download a backup file now, from Settings.', true);
       });
       drive.onStatus(function () {
         paintBadges();

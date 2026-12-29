@@ -1,7 +1,7 @@
 {
   "name": "Farm Pro",
   "short_name": "Farm Pro",
-  "description": "Farm income, costs and crop inputs",
+  "description": "Farm income, expenses and crop inputs",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

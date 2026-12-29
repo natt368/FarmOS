@@ -1,6 +1,6 @@
 # Farm Pro
 
-Farm income, costs and crop inputs for farm managers. It runs in the browser on computers and phones,
+Farm income, expenses and crop inputs for farm managers. It runs in the browser on computers and phones,
 works offline, and backs up to (and syncs through) a Google Drive folder.
 
 **This repository is public.** Never commit farm records, spreadsheets or backup files.
@@ -29,13 +29,13 @@ offline use need it. There is nothing to build.
 
 ### 3. First computer
 
-1. Open the app, go to **Files**, press **Upload Excel spreadsheet** and pick the yearly workbooks (you can pick several at once).
+1. Open the app, go to **Settings**, press **Upload Excel spreadsheet** and pick the yearly workbooks (you can pick several at once).
 2. **Settings → Connect**, then **Choose folder…**. Create a folder such as "Farm Pro backups".
 3. In Google Drive, share that folder with each manager and give them **Editor** access.
 
 ### 4. Each manager
 
-Open the app, go to **Files**, press **Load from Google Drive**, sign in, and it finds the shared folder. On a phone, use the
+Open the app, go to **Settings**, press **Load from Google Drive**, sign in, and it finds the shared folder. On a phone, use the
 browser's **Add to Home Screen**. In Settings, enter your name so your entries are marked.
 
 ## Using it
@@ -43,21 +43,20 @@ browser's **Add to Home Screen**. In Settings, enter your name so your entries a
 | Screen | What it is for |
 |---|---|
 | Overview | Income, costs and what is left, per acre, by month, by crop and by category |
-| Costs | Every input and expense, with search, filters and totals by category, supplier or product |
-| Sales | Grain sales, seed rebates, screenings, straw and custom work |
+| Income | Grain sales, seed rebates, screenings, straw and custom work |
+| Expenses | Every input and expense, with search, filters and totals by category, supplier or product |
 | Bins | Harvested, used and net for each crop or variety |
-| Files | Upload the Excel spreadsheets, download or upload a JSON backup, load from Google Drive |
-| Settings | Farm name, acres for each year, Google Drive |
+| Settings | Upload the Excel spreadsheets, download or upload a JSON backup, farm name, acres for each year, Google Drive |
 
 The badge in the top bar answers "is my data safe?". Changes go to Drive one minute after the last edit,
 with a dated copy for each day (14 by default).
 
-A cost bought in the fall for next year's crop can be marked with its **crop year**. The overview can count
-costs either in the year they were paid or in their crop year.
+An expense paid in the fall for next year's crop can be marked with its **crop year**. The overview can count
+expenses either in the year they were paid or in their crop year.
 
 ## Spreadsheets and backup files
 
-**Files → Upload Excel spreadsheet** reads the yearly "grain expense / grain sales"
+**Settings → Upload Excel spreadsheet** reads the yearly "grain expense / grain sales"
 workbooks, `.xls` or `.xlsx`. It reads the pages INFORMATION.SHEET, EXPENSE, GRAIN SALES, SEED REBATE, SCREENING
 SALES and PRO. SHEET, and before adding anything it shows how its totals compare with the REPORT page. The file
 is read on your computer; only the records go on to your Google Drive backup.
@@ -65,7 +64,7 @@ is read on your computer; only the records go on to your Google Drive backup.
 Uploading the same workbook again adds nothing. A row whose amount or quantity was changed in the spreadsheet
 comes in as a second entry, so delete the old one. Categories are guessed from product names; look them over.
 
-Google Drive is the everyday backup. **Files → Download backup (JSON)** saves a copy to the computer, and
+Google Drive is the everyday backup. **Settings → Download backup (JSON)** saves a copy to the computer, and
 **Upload backup (JSON)** brings one back, either adding to what is there or replacing it.
 
 ## Working on it

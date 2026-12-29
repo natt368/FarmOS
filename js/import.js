@@ -107,7 +107,7 @@
     rows(/^EXPENSE$/i, 'EXPENSE', 7, 13, function (n, v) {
       var item = text(v[2]), party = text(v[3]);
       if (!item && !party) return;
-      var where = year + ' costs row ' + n + ' (' + item + ', ' + party + ')';
+      var where = year + ' expense row ' + n + ' (' + item + ', ' + party + ')';
       var iso = date(v[0], v[1], where);
       checkMonth(iso, v[9], where);
       var qty = number(v[4]), unit = text(v[5]);

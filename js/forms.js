@@ -1,4 +1,4 @@
-/* Add and edit windows for costs, sales and bins. */
+/* Add and edit windows for expenses, income and bins. */
 (function () {
   'use strict';
   var FP = window.FP, ui = FP.ui, h = ui.h, add = ui.add, fmt = ui.fmt, store = FP.store;
@@ -47,7 +47,7 @@
   function open(kind, rec, options) {
     var editing = !!(rec && rec.id);
     var r = Object.assign({ date: fmt.today(), unit: kind === 'income' ? 'bu' : '', category: 'Other', type: 'grain', year: Number(fmt.today().slice(0, 4)) }, options || {}, rec || {});
-    var noun = kind === 'expense' ? 'cost' : kind === 'income' ? 'sale' : 'bin count';
+    var noun = kind === 'expense' ? 'expense' : kind === 'income' ? 'income' : 'bin count';
 
     ui.dialog((editing ? 'Edit ' : 'Add ') + noun, function (body, close) {
       var perUnit = h('p', { class: 'muted per-unit', 'aria-live': 'polite' });
@@ -131,13 +131,13 @@
           close();
           ui.toast(noun.charAt(0).toUpperCase() + noun.slice(1) + ' saved.');
           if (another) open(kind, null, { date: out.rec.date, party: out.rec.party, type: out.rec.type, category: out.rec.category });
-        }, function () { error.textContent = 'This could not be saved. Download a backup file from Files now.'; });
+        }, function () { error.textContent = 'This could not be saved. Download a backup file from Settings now.'; });
       }
       form.addEventListener('submit', function (e) { e.preventDefault(); save(false); });
 
       add(form, [h('div', { class: 'actions wide' },
         editing ? h('button', { type: 'button', class: 'btn danger-quiet', onclick: function () {
-          ui.confirm('Delete this ' + noun + '?', 'It is removed on every computer at the next backup.', 'Delete', true).then(function (ok) {
+          ui.confirm('Delete this ' + (kind === 'income' ? 'income entry' : noun) + '?', 'It is removed on every computer at the next backup.', 'Delete', true).then(function (ok) {
             if (ok) store.deleteRecord(r.id).then(function () { close(); ui.toast('Deleted.'); });
           });
         } }, 'Delete') : null,
