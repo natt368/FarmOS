@@ -194,19 +194,6 @@
   }
   function button(label, cls, onclick) { return h('button', { type: 'button', class: 'btn ' + cls, onclick: onclick }, label); }
 
-  function empty(main) {
-    add(main, [h('div', { class: 'welcome' },
-      h('h1', {}, 'Start the farm’s books'),
-      h('p', {}, 'Bring in the past years from your Excel spreadsheets, join the books already kept in Google Drive, or begin with today’s first entry.'),
-      h('div', { class: 'actions start' },
-        button('Upload Excel spreadsheet', 'primary', pickSpreadsheets),
-        button('Load from Google Drive', '', function () { FP.drive.connectAndLoad(); }),
-        button('Upload backup (JSON)', '', pickBackup)),
-      h('div', { class: 'actions start' },
-        button('Add a cost', '', function () { FP.forms.open('expense'); }),
-        button('Add a sale', '', function () { FP.forms.open('income'); })))]);
-  }
-
   /* ---- overview ---- */
   function statement(s, prev) {
     function row(label, now, before, cls) {
@@ -255,6 +242,9 @@
   }
 
   function monthly(s) {
+    if (!s.income && !s.expense) {
+      return h('section', { class: 'panel' }, h('h2', {}, 'Month by month'), h('p', {}, 'Nothing entered for ' + s.year + ' yet.'));
+    }
     var max = Math.max.apply(null, s.months.map(function (m) { return Math.max(m.income, m.expense); }).concat([1]));
     var step = Math.pow(10, Math.floor(Math.log10(max)));
     if (max / step < 2) step /= 4; else if (max / step < 5) step /= 2;
@@ -349,6 +339,8 @@
       head(FP.setting(store.data, 'farmName', 'Overview'),
         button('Add cost', 'primary', function () { FP.forms.open('expense'); }),
         button('Add sale', 'primary', function () { FP.forms.open('income'); })),
+      store.hasRecords() ? null
+        : h('p', {}, 'Nothing entered yet. Bring in your spreadsheets or a backup on the ', h('a', { href: '#files' }, 'Files page'), '.'),
       h('div', { class: 'overview' },
         h('div', { class: 'ledger' }, statement(s, prev),
           h('label', { class: 'basis' }, 'Count each cost in the ', basis)),
@@ -487,6 +479,23 @@
     ]);
   }
 
+  /* ---- files: everything that goes in or out ---- */
+  function files(main) {
+    var download = button('Download backup (JSON)', '', downloadBackup);
+    download.disabled = !store.hasRecords();
+    add(main, [head('Files'), h('div', { class: 'settings' },
+      h('section', { class: 'panel' }, h('h2', {}, 'Excel spreadsheet'),
+        h('p', {}, 'Bring in the yearly grain expense and sales spreadsheets (.xls or .xlsx). You can pick several at once. What is already here is kept.'),
+        h('div', { class: 'actions start' }, button('Upload Excel spreadsheet', 'primary', pickSpreadsheets))),
+      h('section', { class: 'panel' }, h('h2', {}, 'Backup file (JSON)'),
+        h('p', {}, 'Your own copy of everything, saved on this computer. Upload it again if you need it back.'),
+        h('div', { class: 'actions start' }, download, button('Upload backup (JSON)', '', pickBackup))),
+      h('section', { class: 'panel' }, h('h2', {}, 'Google Drive'),
+        h('p', {}, 'The everyday backup. Set it up under ', h('a', { href: '#settings' }, 'Settings'),
+          '. On a new computer, load the books that are already there.'),
+        h('div', { class: 'actions start' }, button('Load from Google Drive', '', function () { FP.drive.connectAndLoad(); }))))]);
+  }
+
   /* ---- settings ---- */
   function settings(main) {
     var thisYear = new Date().getFullYear();
@@ -506,15 +515,7 @@
             onchange: function (e) { store.setSetting('acres:' + y, FP.num(e.target.value)); } }));
       })));
 
-    var files = h('section', { class: 'panel' }, h('h2', {}, 'Files'),
-      h('p', {}, 'Google Drive is the everyday backup. You can also keep your own copy: a JSON file on this computer, which you can upload again.'),
-      h('div', { class: 'actions start' },
-        button('Download backup (JSON)', '', downloadBackup),
-        button('Upload backup (JSON)', '', pickBackup)),
-      h('h3', {}, 'Excel'),
-      h('p', {}, 'Bring in a yearly grain expense and sales spreadsheet (.xls or .xlsx). What is already here is kept.'),
-      h('div', { class: 'actions start' }, button('Upload Excel spreadsheet', '', pickSpreadsheets)),
-      h('h3', {}, 'Erase'),
+    var erase = h('section', { class: 'panel' }, h('h2', {}, 'Erase'),
       h('p', {}, 'Removes every record, on this computer and, at the next backup, on the others.'),
       h('div', { class: 'actions start' }, button('Erase all records', 'danger-quiet', function () {
         ui.confirm('Erase all records?', 'Download a backup file first if you may want these records again.', 'Erase everything', true).then(function (ok) {
@@ -527,12 +528,12 @@
         return h('li', {}, h('span', { class: 'muted' }, fmt.when(e.t)), ' ', e.text);
       })) : h('p', { class: 'muted' }, 'No changes yet.'));
 
-    add(main, [head('Settings'), h('div', { class: 'settings' }, farm, FP.drive.pane(FP.render), files, log)]);
+    add(main, [head('Settings'), h('div', { class: 'settings' }, farm, FP.drive.pane(FP.render), erase, log)]);
   }
 
   FP.views = {
     state: state, year: year, yearList: yearList, setYear: setYear, pickBackup: pickBackup, pickSpreadsheets: pickSpreadsheets, downloadBackup: downloadBackup,
-    empty: empty, overview: overview, costs: function (m) { listView(m, 'expense'); }, sales: function (m) { listView(m, 'income'); },
+    files: files, overview: overview, costs: function (m) { listView(m, 'expense'); }, sales: function (m) { listView(m, 'income'); },
     bins: bins, settings: settings
   };
 })();

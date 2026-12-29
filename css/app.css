@@ -174,8 +174,6 @@ details summary { cursor: pointer; color: var(--link); margin: .6rem 0; }
 .records tbody tr:hover { background: var(--sky-soft); }
 .records td.d { white-space: nowrap; }
 
-.welcome { max-width: 38rem; padding-top: 1.5rem; }
-.welcome h1 { font-size: 2.4rem; margin-bottom: .5rem; }
 
 .settings { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 .acres { display: grid; grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); gap: .5rem; }
@@ -254,4 +252,9 @@ code { overflow-wrap: anywhere; background: var(--sky-soft); padding: 0 .25rem; 
   .records td.c { display: none; }
   .records td.u:not(:empty)::after { content: ' each'; }
   .segmented { display: grid; grid-template-columns: 1fr 1fr; }
+}
+/* The narrowest phones still fit all six tabs. */
+@media (max-width: 23rem) {
+  .tabs { gap: 0; }
+  .tabs a { font-size: .82rem; padding-left: .15rem; padding-right: .15rem; }
 }

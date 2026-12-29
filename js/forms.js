@@ -131,7 +131,7 @@
           close();
           ui.toast(noun.charAt(0).toUpperCase() + noun.slice(1) + ' saved.');
           if (another) open(kind, null, { date: out.rec.date, party: out.rec.party, type: out.rec.type, category: out.rec.category });
-        }, function () { error.textContent = 'This could not be saved. Download a backup file from Settings now.'; });
+        }, function () { error.textContent = 'This could not be saved. Download a backup file from Files now.'; });
       }
       form.addEventListener('submit', function (e) { e.preventDefault(); save(false); });
 

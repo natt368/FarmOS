@@ -164,6 +164,7 @@ function step(text) { console.log('ok  ' + text); }
 
   const empty = await computer('new');
   const before = backups('main')[0].modifiedTime;
+  await empty.page.evaluate(() => { location.hash = '#files'; });
   await empty.page.getByRole('button', { name: 'Load from Google Drive' }).click();
   await empty.page.waitForFunction((n) => FP.list(FP.store.data, 'expense').length === n, raced.length);
   assert.strictEqual(backups('main')[0].modifiedTime, before);
@@ -213,6 +214,11 @@ function step(text) { console.log('ok  ' + text); }
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: button }).click()]);
     await chooser.setFiles(file);
   };
+  // with nothing entered, the overview is still the overview; uploading lives on the Files tab
+  await ui.page.locator('.statement').waitFor();
+  assert.strictEqual(await ui.page.getByRole('button', { name: /Upload/ }).count(), 0);
+  await ui.page.getByRole('link', { name: 'Files page' }).click();
+  assert(await ui.page.getByRole('button', { name: 'Download backup (JSON)' }).isDisabled());
   const book = path.join(__dirname, 'fixtures', 'made-up-2030.xls');
   await choose(ui.page, 'Upload Excel spreadsheet', book);
   const preview = ui.page.locator('dialog');
@@ -226,7 +232,7 @@ function step(text) { console.log('ok  ' + text); }
   assert.strictEqual(await ui.page.evaluate(() => FP.list(FP.store.data, 'expense').find((r) => r.item === 'DK 75 canola').field), 'North');
   step('an Excel spreadsheet uploads through the screens and matches its own totals');
 
-  await ui.page.evaluate(() => { location.hash = '#settings'; });
+  await ui.page.getByRole('link', { name: 'Files', exact: true }).click();
   await choose(ui.page, 'Upload Excel spreadsheet', book);
   await preview.getByText(/0 new, 10 already in Farm Pro/).waitFor();
   assert.strictEqual(await preview.getByLabel(/Farm locations/).inputValue(), 'North');
@@ -241,6 +247,7 @@ function step(text) { console.log('ok  ' + text); }
   const copy = JSON.parse(fs.readFileSync(saved, 'utf8'));
   assert.deepStrictEqual([copy.app, copy.records.length], ['farmpro', 10]);
   const other = await computer('other');
+  await other.page.evaluate(() => { location.hash = '#files'; });
   await choose(other.page, 'Upload backup (JSON)', saved);
   await other.page.locator('.statement').waitFor();
   assert.strictEqual(await other.page.evaluate(() => Object.keys(FP.store.data.records).length), 10);

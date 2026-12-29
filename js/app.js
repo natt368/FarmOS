@@ -3,7 +3,7 @@
   'use strict';
   var FP = window.FP, ui = FP.ui, h = ui.h, add = ui.add, fmt = ui.fmt, store = FP.store, drive = FP.drive, views = FP.views;
 
-  var ROUTES = [['overview', 'Overview'], ['costs', 'Costs'], ['sales', 'Sales'], ['bins', 'Bins'], ['settings', 'Settings']];
+  var ROUTES = [['overview', 'Overview'], ['costs', 'Costs'], ['sales', 'Sales'], ['bins', 'Bins'], ['files', 'Files'], ['settings', 'Settings']];
   var saveFailed = false;
   var ready = false;
 
@@ -87,8 +87,7 @@
     });
     var main = document.getElementById('main');
     main.textContent = '';
-    if (r !== 'settings' && !FP.list(store.data, 'expense').length && !FP.list(store.data, 'income').length && !FP.list(store.data, 'bin').length) views.empty(main);
-    else views[r](main);
+    views[r](main);
     if (focusId) {
       var again = document.getElementById(focusId);
       if (again && again !== document.activeElement) again.focus();
@@ -123,7 +122,7 @@
       store.onChange(function () { saveFailed = false; render(); paintBadges(); });
       store.onError(function () {
         saveFailed = true; paintBadges();
-        ui.toast('Not saved. Download a backup file now, from Settings.', true);
+        ui.toast('Not saved. Download a backup file now, from Files.', true);
       });
       drive.onStatus(function () {
         paintBadges();
