@@ -7,3 +7,6 @@
 farm-pro-backup*
 farm-pro-history*
 node_modules/
+# made-up workbooks used by the tests
+!tests/fixtures/*.xls
+!tests/fixtures/*.xlsx

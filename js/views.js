@@ -30,16 +30,108 @@
   function byDate(a, b) { return b.date.localeCompare(a.date) || b.updated.localeCompare(a.updated); }
   function sum(list) { return list.reduce(function (t, r) { return t + (r.total || 0); }, 0); }
 
-  /* ---- loading a file (history or backup) ---- */
-  function pickFile() {
-    var input = h('input', { type: 'file', accept: '.gz,.json,application/gzip,application/json' });
+  /* ---- files: the Excel workbooks, and Farm Pro's own backup file ---- */
+  var EXCEL = '.xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+  function failed(e) { ui.toast(e.message || 'The file could not be loaded.', true); }
+  function chooseFiles(accept, multiple, then) {
+    var input = h('input', { type: 'file', accept: accept, multiple: multiple });
     input.addEventListener('change', function () {
-      var file = input.files[0];
-      if (!file) return;
-      file.arrayBuffer().then(FP.parseBackup).then(function (data) { offerFile(file.name, data); })
-        .catch(function (e) { ui.toast(e.message, true); });
+      if (input.files.length) then(Array.prototype.slice.call(input.files));
     });
     input.click();
+  }
+
+  function pickBackup() {
+    chooseFiles('.json,.gz,application/json,application/gzip', false, function (files) {
+      var file = files[0];
+      file.arrayBuffer().then(function (buffer) {
+        if (FP.looksLikeExcel(new Uint8Array(buffer))) return readSpreadsheets(files);
+        return FP.parseBackup(buffer).then(function (data) { offerFile(file.name, data); });
+      }).catch(failed);
+    });
+  }
+
+  function pickSpreadsheets() { chooseFiles(EXCEL, true, readSpreadsheets); }
+  function readSpreadsheets(files) {
+    return Promise.all(files.map(function (file) {
+      return file.arrayBuffer()
+        .then(function (buffer) { return FP.readWorkbook(new Uint8Array(buffer)); })
+        .then(function (book) { return { name: file.name, sheets: book.sheets }; },
+          function (e) { throw new Error('“' + file.name + '”: ' + e.message); });
+    })).then(function (books) {
+      /* Check they are the right kind of workbook before opening the window. */
+      return FP.importWorkbooks(books).then(function () { spreadsheetDialog(books); });
+    }).catch(failed);
+  }
+
+  /* What the workbooks hold, checked against their own REPORT pages, before anything is added. */
+  function spreadsheetDialog(books) {
+    ui.dialog('Upload spreadsheet', function (body, close) {
+      var preview = h('div', {});
+      /* Locations already in the books are offered again, so a second upload files rows the same way. */
+      var places = h('input', { type: 'text', id: 'import-fields', autocomplete: 'off',
+        value: distinct(FP.list(store.data, 'expense'), 'field').map(function (o) { return o[0]; }).join(', '), onchange: show });
+      var addButton = h('button', { type: 'button', class: 'btn primary', disabled: true, onclick: function () {
+        read().then(function (res) {
+          close();
+          return store.addFromFile(res.data).then(function (done) {
+            var now = new Date().getFullYear(), years = res.years.map(function (y) { return y.year; });
+            var newest = years.filter(function (y) { return y <= now; }).pop() || years[0];
+            ui.toast('Added ' + done.added + ' records' + (done.updated ? ', updated ' + done.updated : '') + '.', true);
+            location.hash = '#overview';
+            setYear(newest);
+          });
+        }).catch(failed);
+      } }, 'Add to Farm Pro');
+
+      function read() {
+        return FP.importWorkbooks(books, places.value.split(',').map(function (s) { return s.trim(); }).filter(Boolean));
+      }
+      function checked(mine, theirs) {
+        if (theirs === null) return 'No total to compare';
+        return Math.abs(mine - theirs) < 0.05 ? 'Matches' : 'Spreadsheet says ' + fmt.money(theirs);
+      }
+      function show() {
+        read().then(function (res) {
+          var would = FP.addRecords(FP.clone(store.data), res.data);
+          var bins = Object.keys(res.data.records).filter(function (k) { return res.data.records[k].kind === 'bin'; }).length;
+          var parts = [would.added + ' new'];
+          if (would.updated) parts.push(would.updated + ' changed');
+          if (would.kept) parts.push(would.kept + ' already in Farm Pro');
+          function line(year, label, count, total, theirs) {
+            return h('tr', {}, h('th', { scope: 'row' }, year + ' ' + label), h('td', { class: 'num' }, count),
+              h('td', { class: 'num' }, fmt.money(total)), h('td', {}, checked(total, theirs)));
+          }
+          preview.textContent = '';
+          add(preview, [
+            h('table', { class: 'key' },
+              h('thead', {}, h('tr', {}, h('th', {}, 'Found'), h('th', { class: 'num' }, 'Entries'),
+                h('th', { class: 'num' }, 'Total'), h('th', {}, 'REPORT page'))),
+              h('tbody', {}, res.years.map(function (y) {
+                return [line(y.year, 'costs', y.costs, y.expense, y.sheetCosts),
+                  line(y.year, 'sales', y.sales, y.income, y.sheetIncome)];
+              }))),
+            h('p', {}, h('strong', {}, parts.join(', ')), bins ? ' (including ' + bins + ' bin records).' : '.'),
+            would.added && would.kept
+              ? h('p', { class: 'muted' }, 'A row whose amount or quantity you changed since the last upload comes in as a second entry. Delete the old one.')
+              : null,
+            res.warnings.length ? h('details', {},
+              h('summary', {}, res.warnings.length + ' rows worth checking'),
+              h('ul', {}, res.warnings.map(function (w) { return h('li', {}, w); }))) : null
+          ]);
+          addButton.disabled = !(would.added || would.updated);
+        }).catch(failed);
+      }
+
+      add(body, [
+        preview,
+        h('label', { class: 'field' }, h('span', {}, 'Farm locations written in your sheets (optional, separate with commas)'), places),
+        h('p', { class: 'muted' }, 'Categories are guessed from product names, so look them over afterwards. Nothing already here is removed.'),
+        h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn', onclick: close }, 'Cancel'), addButton)
+      ]);
+      show();
+    });
   }
 
   function offerFile(name, data) {
@@ -53,7 +145,6 @@
           (res.kept ? ', left ' + res.kept + ' as they were' : '') + '.', true);
       });
     }
-    function failed(e) { ui.toast(e.message || 'The file could not be loaded.', true); }
     if (empty) return addThem().then(function () { location.hash = '#overview'; }, failed);
     ui.dialog('Load ' + name, function (body, close) {
       add(body, [
@@ -72,12 +163,10 @@
     });
   }
 
+  /* A plain JSON copy of everything, saved to this computer. Drive backups are compressed. */
   function downloadBackup() {
-    store.gzipBackup().then(function (bytes) {
-      var gz = bytes[0] === 0x1f;
-      ui.saveFile('farm-pro-backup-' + fmt.today() + (gz ? '.json.gz' : '.json'), bytes, gz ? 'application/gzip' : 'application/json');
-      localStorage.setItem('farmpro.lastDownload', FP.nowISO());
-    });
+    ui.saveFile('farm-pro-backup-' + fmt.today() + '.json', JSON.stringify(store.exportJSON(), null, 1), 'application/json');
+    localStorage.setItem('farmpro.lastDownload', FP.nowISO());
   }
 
   function csv(name, head, rows) {
@@ -108,10 +197,11 @@
   function empty(main) {
     add(main, [h('div', { class: 'welcome' },
       h('h1', {}, 'Start the farm’s books'),
-      h('p', {}, 'Bring in the past years, join the books already kept in Google Drive, or begin with today’s first entry.'),
+      h('p', {}, 'Bring in the past years from your Excel spreadsheets, join the books already kept in Google Drive, or begin with today’s first entry.'),
       h('div', { class: 'actions start' },
-        button('Load history or backup file', 'primary', pickFile),
-        button('Load from Google Drive', '', function () { FP.drive.connectAndLoad(); })),
+        button('Upload Excel spreadsheet', 'primary', pickSpreadsheets),
+        button('Load from Google Drive', '', function () { FP.drive.connectAndLoad(); }),
+        button('Upload backup (JSON)', '', pickBackup)),
       h('div', { class: 'actions start' },
         button('Add a cost', '', function () { FP.forms.open('expense'); }),
         button('Add a sale', '', function () { FP.forms.open('income'); })))]);
@@ -417,10 +507,13 @@
       })));
 
     var files = h('section', { class: 'panel' }, h('h2', {}, 'Files'),
-      h('p', {}, 'A backup file holds everything. It works without Google Drive and is a good extra safety net.'),
+      h('p', {}, 'Google Drive is the everyday backup. You can also keep your own copy: a JSON file on this computer, which you can upload again.'),
       h('div', { class: 'actions start' },
-        button('Download backup file', '', downloadBackup),
-        button('Load history or backup file', '', pickFile)),
+        button('Download backup (JSON)', '', downloadBackup),
+        button('Upload backup (JSON)', '', pickBackup)),
+      h('h3', {}, 'Excel'),
+      h('p', {}, 'Bring in a yearly grain expense and sales spreadsheet (.xls or .xlsx). What is already here is kept.'),
+      h('div', { class: 'actions start' }, button('Upload Excel spreadsheet', '', pickSpreadsheets)),
       h('h3', {}, 'Erase'),
       h('p', {}, 'Removes every record, on this computer and, at the next backup, on the others.'),
       h('div', { class: 'actions start' }, button('Erase all records', 'danger-quiet', function () {
@@ -438,7 +531,7 @@
   }
 
   FP.views = {
-    state: state, year: year, yearList: yearList, setYear: setYear, pickFile: pickFile, downloadBackup: downloadBackup,
+    state: state, year: year, yearList: yearList, setYear: setYear, pickBackup: pickBackup, pickSpreadsheets: pickSpreadsheets, downloadBackup: downloadBackup,
     empty: empty, overview: overview, costs: function (m) { listView(m, 'expense'); }, sales: function (m) { listView(m, 'income'); },
     bins: bins, settings: settings
   };

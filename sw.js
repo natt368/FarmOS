@@ -1,6 +1,6 @@
 /* Network first, falling back to the saved copy when offline or slow. Google requests are left alone. */
-var CACHE = 'farmpro-v1';
-var FILES = ['./', 'index.html', 'css/app.css', 'js/config.js', 'js/core.js', 'js/store.js', 'js/ui.js', 'js/drive.js',
+var CACHE = 'farmpro-v2';
+var FILES = ['./', 'index.html', 'css/app.css', 'js/config.js', 'js/core.js', 'js/xls.js', 'js/import.js', 'js/store.js', 'js/ui.js', 'js/drive.js',
   'js/drive-ui.js', 'js/forms.js', 'js/views.js', 'js/app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png',
   'icons/icon-512.png', 'fonts/barlow-400.woff2', 'fonts/barlow-500.woff2', 'fonts/barlow-600.woff2',
   'fonts/barlow-sc-600.woff2', 'fonts/barlow-sc-700.woff2'];

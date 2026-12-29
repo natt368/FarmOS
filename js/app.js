@@ -57,7 +57,7 @@
           h('dt', {}, 'Folder'), h('dd', {}, c.folderPath || 'None chosen'),
           h('dt', {}, 'Account'), h('dd', {}, c.email || 'Not connected')),
         h('div', { class: 'actions' },
-          h('button', { type: 'button', class: 'btn', onclick: views.downloadBackup }, 'Download backup file'),
+          h('button', { type: 'button', class: 'btn', onclick: views.downloadBackup }, 'Download backup (JSON)'),
           drive.configured()
             ? h('button', { type: 'button', class: 'btn primary', onclick: function () { close(); drive.backupNowDialog(); } }, 'Back up now')
             : h('button', { type: 'button', class: 'btn primary', onclick: function () { close(); location.hash = '#settings'; } }, 'Set up Google Drive'))

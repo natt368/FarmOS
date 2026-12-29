@@ -51,7 +51,7 @@ test('logs are joined, never replaced', () => {
   assert.deepStrictEqual(FP.merge(a, b).data.log.map((e) => e.text).sort(), ['a', 'b']);
 });
 
-test('loading a history file twice adds nothing and keeps hand edits and deletions', () => {
+test('loading the same file twice adds nothing and keeps hand edits and deletions', () => {
   const file = data([cost('imp-1', T(1), { src: 'import' }), cost('imp-2', T(1), { src: 'import' })]);
   const mine = data([cost('typed', T(3))], { tombs: {} });
   assert.strictEqual(FP.addRecords(mine, file).added, 2);
@@ -97,4 +97,47 @@ test('files that are not backups are refused and records are cleaned', () => {
   assert.strictEqual(d.records.a.total, 1200.5);
   assert.strictEqual(d.records.a.date, '');
   assert.strictEqual(d.records.a.evil, undefined);
+});
+
+/* ---- Excel workbooks (made-up ones in tests/fixtures) ---- */
+const fs = require('fs'), path = require('path');
+require('../js/xls.js');
+require('../js/import.js');
+const fixture = (kind) => FP.readWorkbook(new Uint8Array(fs.readFileSync(path.join(__dirname, 'fixtures', 'made-up-2030.' + kind))))
+  .then((book) => Object.assign({ name: 'made-up-2030.' + kind }, book));
+const rows = (d, kind) => FP.list(d, kind).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+const content = (d) => Object.values(d.records).map((r) => Object.assign({}, r, { updated: '' })).sort((a, b) => a.id.localeCompare(b.id));
+
+test('an .xls workbook becomes records that add up to its REPORT page', async () => {
+  const res = await FP.importWorkbooks([await fixture('xls')], ['north']);
+  assert.deepStrictEqual(res.years, [{ year: 2030, costs: 4, sales: 5, income: 15890.25, expense: 30500.5, sheetIncome: 15890.25, sheetCosts: 30500.5 }]);
+  const [canola, urea, durum, bin] = rows(res.data, 'expense');
+  assert.deepStrictEqual([canola.date, canola.category, canola.crop, canola.cropYear, canola.field, canola.total], ['2030-03-03', 'Seed', 'Canola', 2031, 'North', 20000]);
+  assert.strictEqual(urea.category, 'Fertilizer');
+  assert.deepStrictEqual([durum.qty, durum.unit], [200, 'bushels']); // typed the other way round in the sheet
+  assert.deepStrictEqual([bin.category, bin.total], ['Equipment & storage', null]);
+  const [rebate, screening, wheat, straw, custom] = rows(res.data, 'income');
+  assert.deepStrictEqual([rebate.type, screening.type, screening.item], ['rebate', 'screening', 'Barley screenings']);
+  assert.deepStrictEqual([wheat.item, wheat.qty, wheat.price, wheat.protein, wheat.dockage], ['Wheat', 1000, 9, 13.5, 2]);
+  assert.deepStrictEqual([straw.type, straw.unit, custom.type, custom.unit, custom.qty], ['straw', 'bales', 'custom', 'acres', 120]);
+  assert.strictEqual(rows(res.data, 'bin')[0].item, 'Dk 75-65');
+  assert.strictEqual(res.data.settings['acres:2030'].v, 500);
+  assert.match(res.warnings.join('\n'), /month number column says 5[\s\S]*no dollar amount/);
+});
+
+test('the same workbook as .xlsx gives the same records, and uploading it again adds nothing', async () => {
+  const a = await FP.importWorkbooks([await fixture('xls')]), b = await FP.importWorkbooks([await fixture('xlsx')]);
+  assert.deepStrictEqual(content(b.data), content(a.data));
+  const mine = FP.emptyData();
+  assert.strictEqual(FP.addRecords(mine, a.data).added, 10);
+  assert.deepStrictEqual(FP.addRecords(mine, b.data), { added: 0, updated: 0, kept: 10 });
+});
+
+test('files that cannot be imported say why', async () => {
+  await assert.rejects(FP.readWorkbook(new TextEncoder().encode('date,amount')), /not an Excel file/);
+  const xls = new Uint8Array(fs.readFileSync(path.join(__dirname, 'fixtures', 'made-up-2030.xls')));
+  await assert.rejects(FP.readWorkbook(xls.slice(0, 1024)), /damaged|no spreadsheet/);
+  await assert.rejects(FP.importWorkbooks([{ name: 'other.xls', sheets: [{ name: 'Sheet1', rows: [] }] }]), /INFORMATION\.SHEET/);
+  const book = await fixture('xls');
+  await assert.rejects(FP.importWorkbooks([book, book]), /both for 2030/);
 });

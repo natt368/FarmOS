@@ -182,7 +182,7 @@
   }
 
   /*
-   * Add the records of a history file without removing anything typed here.
+   * Add the records of a spreadsheet or backup file without removing anything typed here.
    * A record is only overwritten if it was itself imported and never edited since.
    * Deleted records stay deleted.
    */

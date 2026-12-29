@@ -207,22 +207,50 @@ function step(text) { console.log('ok  ' + text); }
   assert(backups('main')[0].content.length < 500000);
   step(`5,000 entries back up in ${size.ms} ms as ${Math.round(backups('main')[0].content.length / 1024)} KB`);
 
-  // the screens themselves: load a history file, add a cost, choose a folder, back up now
-  const ui = await computer('ui');
-  const now = new Date().toISOString();
-  const history = path.join(require('os').tmpdir(), 'farmpro-e2e-history.json.gz');
-  fs.writeFileSync(history, zlib.gzipSync(JSON.stringify({ app: 'farmpro', version: 1, savedAt: now, replacedAt: '', tombs: {}, log: [],
-    settings: { farmName: { v: 'Test Farm', u: now }, 'acres:2026': { v: 100, u: now } },
-    records: [{ id: 'imp-1', kind: 'expense', date: '2026-03-01', item: 'Urea', party: 'Co-op', qty: 2, unit: 'tonne', total: 1000, category: 'Fertilizer', src: 'import', updated: now },
-      { id: 'imp-2', kind: 'income', type: 'grain', date: '2026-04-01', item: 'Wheat', party: 'Elevator', qty: 500, unit: 'bu', total: 4000, src: 'import', updated: now }] })));
-  const [chooser] = await Promise.all([ui.page.waitForEvent('filechooser'), ui.page.getByRole('button', { name: 'Load history or backup file' }).click()]);
-  await chooser.setFiles(history);
+  // the screens themselves: upload a spreadsheet, add a cost, choose a folder, back up now
+  const ui = await computer('ui', { acceptDownloads: true });
+  const choose = async (page, button, file) => {
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: button }).click()]);
+    await chooser.setFiles(file);
+  };
+  const book = path.join(__dirname, 'fixtures', 'made-up-2030.xls');
+  await choose(ui.page, 'Upload Excel spreadsheet', book);
+  const preview = ui.page.locator('dialog');
+  await preview.getByRole('button', { name: 'Add to Farm Pro' }).waitFor();
+  await preview.getByLabel(/Farm locations/).fill('North');
+  await preview.getByLabel(/Farm locations/).blur();
+  assert.match(await preview.innerText(), /2030 costs\s+4\s+\$30,500\.50\s+Matches[\s\S]*2030 sales\s+5\s+\$15,890\.25\s+Matches[\s\S]*10 new/);
+  await preview.getByRole('button', { name: 'Add to Farm Pro' }).click();
   await ui.page.locator('.statement').waitFor();
-  assert.match(await ui.page.locator('.statement').innerText(), /\$4,000[\s\S]*\$1,000[\s\S]*\$3,000/);
-  assert.match(await ui.page.locator('.acre-lead').innerText(), /\$40\.00 came in and \$10\.00/);
+  assert.match(await ui.page.locator('.statement').innerText(), /\$15,890[\s\S]*\$30,50[01]/);
+  assert.strictEqual(await ui.page.evaluate(() => FP.list(FP.store.data, 'expense').find((r) => r.item === 'DK 75 canola').field), 'North');
+  step('an Excel spreadsheet uploads through the screens and matches its own totals');
+
+  await ui.page.evaluate(() => { location.hash = '#settings'; });
+  await choose(ui.page, 'Upload Excel spreadsheet', book);
+  await preview.getByText(/0 new, 10 already in Farm Pro/).waitFor();
+  assert.strictEqual(await preview.getByLabel(/Farm locations/).inputValue(), 'North');
+  assert(await preview.getByRole('button', { name: 'Add to Farm Pro' }).isDisabled());
+  await preview.getByRole('button', { name: 'Cancel' }).click();
+  step('the same spreadsheet a second time adds nothing');
+
+  const [download] = await Promise.all([ui.page.waitForEvent('download'), ui.page.getByRole('button', { name: 'Download backup (JSON)' }).click()]);
+  assert.match(download.suggestedFilename(), /^farm-pro-backup-\d{4}-\d\d-\d\d\.json$/);
+  const saved = path.join(require('os').tmpdir(), download.suggestedFilename());
+  await download.saveAs(saved);
+  const copy = JSON.parse(fs.readFileSync(saved, 'utf8'));
+  assert.deepStrictEqual([copy.app, copy.records.length], ['farmpro', 10]);
+  const other = await computer('other');
+  await choose(other.page, 'Upload backup (JSON)', saved);
+  await other.page.locator('.statement').waitFor();
+  assert.strictEqual(await other.page.evaluate(() => Object.keys(FP.store.data.records).length), 10);
+  fs.unlinkSync(saved);
+  step('a JSON backup downloads, and uploading it on another computer brings everything back');
+
+  await ui.page.evaluate(() => { location.hash = '#overview'; });
   await ui.page.getByRole('button', { name: 'Add cost' }).click();
   const form = ui.page.locator('dialog');
-  await form.getByLabel('Product or service').fill('Urea');
+  await form.getByLabel('Product or service').fill('46-0-0 Urea');
   await form.getByLabel('Product or service').blur();
   assert.strictEqual(await form.getByLabel('Supplier').inputValue(), 'Co-op');
   assert.strictEqual(await form.getByLabel('Category').inputValue(), 'Fertilizer');
@@ -230,9 +258,10 @@ function step(text) { console.log('ok  ' + text); }
   await form.getByRole('button', { name: 'Save', exact: true }).click();
   assert.match(await form.getByRole('alert').innerText(), /needs to be a number/);
   await form.getByLabel('Total $').fill('500');
+  await form.getByLabel('Date').fill('2030-04-20');
   await form.getByRole('button', { name: 'Save', exact: true }).click();
-  await ui.page.waitForFunction(() => /\$1,500/.test(document.querySelector('.statement').innerText));
-  step('a history file loads and a cost can be added from the screens');
+  await ui.page.waitForFunction(() => /\$31,00[01]/.test(document.querySelector('.statement').innerText));
+  step('a cost can be added from the screens, filled in from the last purchase');
 
   files.clear();
   files.set('root', { id: 'root', name: 'My Drive', mimeType: 'application/vnd.google-apps.folder', parents: [] });
@@ -248,7 +277,6 @@ function step(text) { console.log('ok  ' + text); }
   await ui.page.getByRole('button', { name: 'Back up now' }).click();
   await ui.page.getByRole('heading', { name: 'Backed up' }).waitFor();
   assert.match(await ui.page.locator('dialog').innerText(), /My Drive \/ Farm books[\s\S]*owner@example\.com[\s\S]*Farm Pro backup - Test Farm\.json\.gz/);
-  fs.unlinkSync(history);
   step('the folder browser and "Back up now" show where the backup went');
 
   assert.deepStrictEqual(problems, []);

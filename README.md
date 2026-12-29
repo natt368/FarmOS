@@ -29,7 +29,7 @@ offline use need it. There is nothing to build.
 
 ### 3. First computer
 
-1. Open the app, then **Load history or backup file** and pick your history file.
+1. Open the app, then **Upload Excel spreadsheet** and pick the yearly workbooks (you can pick several at once).
 2. **Settings → Connect**, then **Choose folder…**. Create a folder such as "Farm Pro backups".
 3. In Google Drive, share that folder with each manager and give them **Editor** access.
 
@@ -54,16 +54,18 @@ with a dated copy for each day (14 by default).
 A cost bought in the fall for next year's crop can be marked with its **crop year**. The overview can count
 costs either in the year they were paid or in their crop year.
 
-## Bringing in spreadsheets
+## Spreadsheets and backup files
 
-`tools/xls_to_backup.py` turns the yearly "grain expense / grain sales" workbooks into a history file and
-checks that its totals match the workbook's REPORT sheet. It needs LibreOffice and `openpyxl`:
+**Upload Excel spreadsheet** (start screen, or Settings → Excel) reads the yearly "grain expense / grain sales"
+workbooks, `.xls` or `.xlsx`. It reads the pages INFORMATION.SHEET, EXPENSE, GRAIN SALES, SEED REBATE, SCREENING
+SALES and PRO. SHEET, and before adding anything it shows how its totals compare with the REPORT page. The file
+is read on your computer; only the records go on to your Google Drive backup.
 
-```bash
-python3 -I tools/xls_to_backup.py farm-pro-history.json.gz BOOK_2025.XLS BOOK_2026.XLS --fields "North,South"
-```
+Uploading the same workbook again adds nothing. A row whose amount or quantity was changed in the spreadsheet
+comes in as a second entry, so delete the old one. Categories are guessed from product names; look them over.
 
-Categories are guessed from product names, so look them over after loading.
+Google Drive is the everyday backup. **Settings → Download backup (JSON)** saves a copy to the computer, and
+**Upload backup (JSON)** brings one back, either adding to what is there or replacing it.
 
 ## Working on it
 
