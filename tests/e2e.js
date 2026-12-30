@@ -215,7 +215,7 @@ function step(text) { console.log('ok  ' + text); }
     await chooser.setFiles(file);
   };
   // with nothing entered, the overview is still the overview; uploading lives in Settings
-  await ui.page.locator('.statement').waitFor();
+  await ui.page.locator('.summary').waitFor();
   assert.strictEqual(await ui.page.getByRole('button', { name: /Upload/ }).count(), 0);
   await ui.page.locator('main').getByRole('link', { name: 'Settings' }).click();
   assert(await ui.page.getByRole('button', { name: 'Download backup (JSON)' }).isDisabled());
@@ -227,8 +227,8 @@ function step(text) { console.log('ok  ' + text); }
   await preview.getByLabel(/Farm locations/).blur();
   assert.match(await preview.innerText(), /2030 income\s+5\s+\$15,890\.25\s+Matches[\s\S]*2030 expenses\s+4\s+\$30,500\.50\s+Matches[\s\S]*10 new/);
   await preview.getByRole('button', { name: 'Add to Farm Pro' }).click();
-  await ui.page.locator('.statement').waitFor();
-  assert.match(await ui.page.locator('.statement').innerText(), /\$15,890[\s\S]*\$30,50[01]/);
+  await ui.page.locator('.summary').waitFor();
+  assert.match(await ui.page.locator('.summary').innerText(), /\$15,890[\s\S]*\$30,50[01]/);
   assert.strictEqual(await ui.page.evaluate(() => FP.list(FP.store.data, 'expense').find((r) => r.item === 'DK 75 canola').field), 'North');
   step('an Excel spreadsheet uploads through the screens and matches its own totals');
 
@@ -249,7 +249,7 @@ function step(text) { console.log('ok  ' + text); }
   const other = await computer('other');
   await other.page.evaluate(() => { location.hash = '#settings'; });
   await choose(other.page, 'Upload backup (JSON)', saved);
-  await other.page.locator('.statement').waitFor();
+  await other.page.locator('.summary').waitFor();
   assert.strictEqual(await other.page.evaluate(() => Object.keys(FP.store.data.records).length), 10);
   fs.unlinkSync(saved);
   step('a JSON backup downloads, and uploading it on another computer brings everything back');
@@ -267,7 +267,7 @@ function step(text) { console.log('ok  ' + text); }
   await form.getByLabel('Total $').fill('500');
   await form.getByLabel('Date').fill('2030-04-20');
   await form.getByRole('button', { name: 'Save', exact: true }).click();
-  await ui.page.waitForFunction(() => /\$31,00[01]/.test(document.querySelector('.statement').innerText));
+  await ui.page.waitForFunction(() => /\$31,00[01]/.test(document.querySelector('.summary').innerText));
   step('an expense can be added from the screens, filled in from the last purchase');
 
   files.clear();
@@ -310,17 +310,20 @@ function step(text) { console.log('ok  ' + text); }
   assert.match(await prices(), /Test Spray C acres see below/); // two bills over the same land are not averaged
   step('price history shows what a chemical cost in each year, by type, product and date');
 
-  // the overview is three figures; which year an expense counts in is chosen in Settings
+  // the overview leads with what is left; which year an expense counts in is chosen in Settings
   await ui.page.locator('nav').getByRole('link', { name: 'Overview' }).click();
-  assert.strictEqual(await ui.page.locator('main .panel:visible').count(), 0);
+  await ui.page.selectOption('#year', '2030');
+  assert.match(await ui.page.locator('.summary').innerText(), /(Left over|Short) in 2030[\s\S]*Income\s+\$[\d,]+\s+Expenses\s+\$[\d,]+/);
   assert.strictEqual(await ui.page.locator('main #basis').count(), 0);
-  await ui.page.getByText('More detail').click();
   await ui.page.getByRole('heading', { name: 'Month by month' }).waitFor();
+  await ui.page.getByRole('heading', { name: 'Where it came from' }).waitFor();
+  await ui.page.locator('.ranked').last().getByRole('button', { name: /Chemical/ }).click(); // a row opens its entries
+  assert.strictEqual(await ui.page.locator('#f-category').inputValue(), 'Chemical');
   await ui.page.locator('header').getByRole('link', { name: 'Settings' }).click();
   assert.strictEqual(await ui.page.getByLabel('Count each expense in the').inputValue(), 'paid');
   await ui.page.locator('nav').getByRole('link', { name: 'Yields' }).click();
   await ui.page.getByRole('button', { name: 'Add yield' }).waitFor();
-  step('a short overview, the counting year in Settings, and yields in place of bins');
+  step('the new overview, the counting year in Settings, and yields in place of bins');
 
   // erasing needs a full minute's hold; the clock is faked so the test does not wait for it
   await ui.page.keyboard.press('Escape');

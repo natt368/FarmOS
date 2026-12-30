@@ -10,7 +10,7 @@
     sales: { q: '', type: '', party: '', item: '', group: 'list' },
     view: { expense: 'year', income: 'year' },
     history: { expense: { type: '', product: '', from: '', to: '' }, income: { type: '', product: '', from: '', to: '' } },
-    open: { look: false, more: false }
+    open: { look: false }
   };
 
   /* Which year an expense counts in. One choice for the whole farm, made in Settings. */
@@ -266,50 +266,90 @@
   }
 
   /* ---- overview ---- */
-  function statement(s, prev) {
-    function row(label, now, before, cls) {
-      return h('tr', { class: cls }, h('th', { scope: 'row' }, label), h('td', { class: 'num big' }, fmt.whole(now)),
-        prev ? h('td', { class: 'num before' }, fmt.whole(before)) : null);
+  /* A year's income and expenses, one bar each. Both years share one scale, so their lengths compare. */
+  function yearBars(s, scale) {
+    function flow(label, money, cls) {
+      return h('div', { class: 'flow' },
+        h('span', {}, label),
+        h('span', { class: 'flow-money' }, fmt.whole(money)),
+        h('span', { class: 'flow-track', 'aria-hidden': 'true' }, h('span', { class: cls, style: 'width:' + (Math.max(money, 0) / scale * 100) + '%' })));
     }
-    return h('table', { class: 'statement' },
-      h('thead', {}, h('tr', {}, h('td', {}), h('th', { class: 'num', scope: 'col' }, s.year),
-        prev ? h('th', { class: 'num', scope: 'col' }, prev.year) : null)),
-      h('tbody', {},
-        row('Income', s.income, prev && prev.income),
-        row('Expenses', s.expense, prev && prev.expense),
-        row(s.balance < 0 ? 'Short' : 'Left over', s.balance, prev && prev.balance, 'total' + (s.balance < 0 ? ' short' : ''))));
+    return h('div', { class: 'year-row' }, h('h2', {}, s.year), flow('Income', s.income, 'c-in'), flow('Expenses', s.expense, 'c-out'));
   }
 
-  function perAcre(s) {
-    var box = h('section', { class: 'panel' }, h('h2', {}, 'Every acre in ' + s.year));
-    if (!s.acres) {
-      add(box, [h('p', {}, 'Enter the number of acres farmed in ' + s.year + ' to see income and expense per acre.'),
-        h('a', { class: 'btn', href: '#settings' }, 'Enter acres')]);
-      return box;
+  function headline(s, prev) {
+    var add2 = h('div', { class: 'head-actions' },
+      button('Add income', '', function () { FP.forms.open('income'); }),
+      button('Add expense', '', function () { FP.forms.open('expense'); }));
+    if (!s.income && !s.expense) {
+      return h('section', { class: 'summary' }, h('div', { class: 'summary-top' },
+        h('h1', {}, store.hasRecords() ? 'Nothing entered for ' + s.year : 'Nothing entered yet'), add2));
     }
-    if (!s.income && !s.expense) return add(box, [h('p', {}, 'Nothing entered for this year yet.')]);
-    var scale = Math.max(s.income, s.expense);
-    var segs = FP.COST_GROUPS.map(function (g) { return { label: g.label, key: g.key, money: s.byGroup[g.key] }; })
-      .filter(function (g) { return g.money > 0; });
-    if (s.balance > 0) segs.push({ label: 'Left over', key: 'left', money: s.balance });
-    var bar = h('div', { class: 'acre-bar', role: 'img', 'aria-label': 'Income per acre ' + fmt.money(s.income / s.acres) + ', expense per acre ' + fmt.money(s.expense / s.acres) },
-      segs.map(function (g) {
-        var text = g.label + ': ' + fmt.money(g.money / s.acres) + ' an acre';
-        return h('span', { class: 'seg c-' + g.key, style: 'flex-grow:' + g.money / scale, title: text, tabindex: '0', 'data-tip': text });
-      }));
-    add(box, [
-      h('p', { class: 'acre-lead' }, h('strong', {}, fmt.money(s.income / s.acres)), ' came in and ',
-        h('strong', {}, fmt.money(s.expense / s.acres)), ' went out for each of ' + fmt.num(s.acres) + ' acres.'),
-      bar,
-      s.balance < 0 ? h('p', { class: 'short-note' }, 'Expenses are ' + fmt.money(-s.balance / s.acres) + ' an acre above income so far.') : null,
-      h('table', { class: 'key' },
-        h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Where it went'), h('th', { class: 'num', scope: 'col' }, 'Per acre'), h('th', { class: 'num', scope: 'col' }, 'Total'))),
-        h('tbody', {}, segs.map(function (g) {
-          return h('tr', {}, h('th', { scope: 'row' }, h('i', { class: 'swatch c-' + g.key }), g.label),
-            h('td', { class: 'num' }, fmt.money(g.money / s.acres)), h('td', { class: 'num' }, fmt.whole(g.money)));
-        })))
-    ]);
-    return box;
+    var short = s.balance < 0;
+    var scale = Math.max(s.income, s.expense, prev ? prev.income : 0, prev ? prev.expense : 0, 1);
+    var change = prev && (prev.income || prev.expense) ? s.balance - prev.balance : null;
+    return h('section', { class: 'summary' + (short ? ' is-short' : '') },
+      h('div', { class: 'summary-top' },
+        h('div', {},
+          h('h1', {}, (short ? 'Short in ' : 'Left over in ') + s.year),
+          h('p', { class: 'figure' }, fmt.whole(Math.abs(s.balance))),
+          h('p', { class: 'figure-notes' },
+            s.acres ? h('span', {}, fmt.money(Math.abs(s.balance) / s.acres) + ' an acre') : h('a', { href: '#settings' }, 'Enter acres to see it per acre'),
+            change === null ? null : h('span', {}, fmt.whole(Math.abs(change)) + (change < 0 ? ' worse than ' : ' better than ') + prev.year))),
+        add2),
+      yearBars(s, scale), change === null ? null : yearBars(prev, scale));
+  }
+
+  /* A tap on a row opens the entries behind it. */
+  function showEntries(kind, filters) {
+    return function () {
+      if (kind === 'expense') state.costs = Object.assign({ q: '', category: '', party: '', crop: '', group: 'list' }, filters);
+      else state.sales = Object.assign({ q: '', type: '', party: '', item: '', group: 'list' }, filters);
+      state.view[kind] = 'year';
+      location.hash = kind === 'expense' ? '#expenses' : '#income';
+    };
+  }
+
+  /* The six largest, and the rest together. */
+  function largest(rows, restName, restGo) {
+    rows.sort(function (a, b) { return b.money - a.money; });
+    if (rows.length <= 7) return rows;
+    var rest = rows.slice(6);
+    return rows.slice(0, 6).concat([{ name: rest.length + ' more ' + restName, money: rest.reduce(function (t, r) { return t + r.money; }, 0), go: restGo }]);
+  }
+
+  function ranked(title, rows, cls, none, foot) {
+    var max = Math.max.apply(null, rows.map(function (r) { return r.money; }).concat([1]));
+    return h('section', { class: 'panel' }, h('h2', {}, title),
+      !rows.length ? h('p', {}, none) : h('ul', { class: 'ranked' }, rows.map(function (r) {
+        return h('li', {}, h('button', { type: 'button', onclick: r.go },
+          h('span', { class: 'who' }, r.name), h('span', { class: 'much' }, fmt.whole(r.money)),
+          h('span', { class: 'track', 'aria-hidden': 'true' }, h('span', { class: cls, style: 'width:' + (Math.max(r.money, 0) / max * 100) + '%' })),
+          r.note ? h('span', { class: 'note' }, r.note) : null));
+      })),
+      foot ? h('p', { class: 'muted foot' }, foot) : null);
+  }
+
+  function cameFrom(s) {
+    var rows = s.commodities.map(function (c) {
+      return { name: c.item, money: c.money, go: showEntries('income', c.item === 'Unnamed' ? {} : { item: c.item }),
+        note: c.bushels ? fmt.money(c.avg) + ' a bushel, ' + fmt.num(Math.round(c.bushels)) + ' bu' : '' };
+    });
+    Object.keys(FP.INCOME_TYPES).forEach(function (t) {
+      var money = (s.byType[t] || 0) - (t === 'grain' ? s.grainMoney : 0);
+      if (money > 0.005) rows.push({ name: t === 'grain' ? 'Other grain sales' : FP.INCOME_TYPES[t], money: money, go: showEntries('income', { type: t }) });
+    });
+    return ranked('Where it came from', largest(rows, 'sources', showEntries('income', {})), 'c-in', 'No income entered for ' + s.year + '.',
+      s.bushels ? fmt.num(Math.round(s.bushels)) + ' bushels sold' + (s.acres ? ', ' + fmt.num(Math.round(s.bushels / s.acres * 10) / 10) + ' an acre.' : '.') : '');
+  }
+
+  function wentTo(s) {
+    var rows = s.categories.map(function (c) {
+      return { name: c.item, money: c.money, go: showEntries('expense', { category: c.item }),
+        note: s.acres ? fmt.money(c.money / s.acres) + ' an acre' : '' };
+    });
+    return ranked('Where it went', largest(rows, 'categories', showEntries('expense', {})), 'c-out', 'No expenses entered for ' + s.year + '.',
+      s.expense && s.bushels ? 'All expenses come to ' + fmt.money(s.expense / s.bushels) + ' for each bushel sold.' : '');
   }
 
   function monthly(s) {
@@ -359,35 +399,6 @@
       basis() === 'crop' ? h('p', { class: 'muted' }, 'Expenses paid before this year for this crop show in January.') : null);
   }
 
-  function byCrop(s) {
-    var box = h('section', { class: 'panel' }, h('h2', {}, 'Grain sold'));
-    if (!s.commodities.length) return add(box, [h('p', {}, 'No grain sales entered for ' + s.year + '.')]);
-    return add(box, [h('table', { class: 'key' },
-      h('thead', {}, h('tr', {}, h('th', {}, 'Crop'), h('th', { class: 'num' }, 'Bushels'), h('th', { class: 'num' }, 'Average $/bu'), h('th', { class: 'num' }, 'Income'))),
-      h('tbody', {}, s.commodities.map(function (c) {
-        return h('tr', {}, h('th', { scope: 'row' }, c.item), h('td', { class: 'num' }, fmt.num(Math.round(c.bushels))), h('td', { class: 'num' }, fmt.money(c.avg)), h('td', { class: 'num' }, fmt.whole(c.money)));
-      })),
-      h('tfoot', {}, h('tr', {}, h('th', { scope: 'row' }, 'All grain'), h('td', { class: 'num' }, fmt.num(Math.round(s.bushels))), h('td', { class: 'num' }, fmt.money(s.avgPrice)), h('td', { class: 'num' }, fmt.whole(s.grainMoney))))),
-      h('p', { class: 'muted' }, 'Bushels count grain sales only. Rebates, straw and custom work are in income but not in bushels.' +
-        (s.acres && s.bushels ? ' That is ' + fmt.num(Math.round(s.bushels / s.acres * 10) / 10) + ' bushels sold per acre.' : '') +
-        (s.expense && s.bushels ? ' All expenses come to ' + fmt.money(s.expense / s.bushels) + ' for each bushel sold.' : ''))]);
-  }
-
-  function byCategory(s) {
-    var box = h('section', { class: 'panel' }, h('h2', {}, 'Expenses by category'));
-    if (!s.categories.length) return add(box, [h('p', {}, 'No expenses entered for ' + s.year + '.')]);
-    var max = s.categories[0].money || 1;
-    return add(box, [h('table', { class: 'key hbars' }, h('tbody', {}, s.categories.map(function (c) {
-      return h('tr', {},
-        h('th', { scope: 'row' }, h('button', { type: 'button', class: 'linkish', onclick: function () {
-          state.costs = { q: '', category: c.item, party: '', crop: '', group: 'list' }; state.view.expense = 'year'; location.hash = '#expenses';
-        } }, c.item)),
-        h('td', { class: 'track' }, h('span', { class: 'hbar', style: 'width:' + (Math.max(c.money, 0) / max * 100) + '%' })),
-        h('td', { class: 'num' }, fmt.whole(c.money)),
-        h('td', { class: 'num muted' }, s.acres ? fmt.money(c.money / s.acres) + '/ac' : ''));
-    })))]);
-  }
-
   /* A closed section that stays as it was left when the screen is redrawn. */
   function fold(key, title, body) {
     var el = h('details', { class: 'fold', open: state.open[key], ontoggle: function () { state.open[key] = el.open; } },
@@ -412,15 +423,12 @@
     var s = FP.summary(store.data, y, basis());
     var prev = yearList().indexOf(y - 1) >= 0 ? FP.summary(store.data, y - 1, basis()) : null;
     add(main, [
-      head(FP.setting(store.data, 'farmName', 'Overview'),
-        button('Add income', 'primary', function () { FP.forms.open('income'); }),
-        button('Add expense', 'primary', function () { FP.forms.open('expense'); })),
+      headline(s, prev),
       store.hasRecords() ? null
-        : h('p', {}, 'Nothing entered yet. Bring in your spreadsheets or a backup under ', h('a', { href: '#settings' }, 'Settings'), '.'),
-      h('div', { class: 'ledger' }, statement(s, prev),
-        basis() === 'crop' ? h('p', { class: 'muted' }, 'Expenses are counted in their crop year. Change this in Settings.') : null),
+        : h('p', {}, 'Bring in your spreadsheets or a backup under ', h('a', { href: '#settings' }, 'Settings'), '.'),
+      basis() === 'crop' ? h('p', { class: 'muted' }, 'Expenses are counted in their crop year. Change this in Settings.') : null,
       needsLook(s),
-      fold('more', 'More detail', h('div', { class: 'overview' }, perAcre(s), monthly(s), byCrop(s), byCategory(s)))
+      s.income || s.expense ? [h('div', { class: 'split' }, cameFrom(s), wentTo(s)), monthly(s)] : null
     ]);
   }
 
@@ -600,7 +608,7 @@
       out.textContent = '';
       var acres = FP.num(FP.setting(store.data, 'acres:' + y, null));
       var total = sum(shown);
-      out.appendChild(h('p', { class: 'tally' }, h('strong', {}, fmt.money(total)), ' across ' + shown.length + (shown.length === 1 ? ' entry' : ' entries') +
+      out.appendChild(h('p', { class: 'tally ' + kind }, h('strong', {}, fmt.money(total)), ' across ' + shown.length + (shown.length === 1 ? ' entry' : ' entries') +
         (cost && acres ? ', ' + fmt.money(total / acres) + ' an acre' : '')));
       if (!shown.length) return out.appendChild(h('p', {}, all.length ? 'Nothing matches. Clear the search or filters.' : 'Nothing entered for ' + y + ' yet.'));
       var table;

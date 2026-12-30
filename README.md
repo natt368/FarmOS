@@ -42,7 +42,7 @@ browser's **Add to Home Screen**. In Settings, enter your name so your entries a
 
 | Screen | What it is for |
 |---|---|
-| Overview | The year's income, expenses and what is left. **More detail** adds per acre, by month, by crop and by category |
+| Overview | What is left over, this year against last, where the money came from and went, and month by month |
 | Income | Grain sales, seed rebates, screenings, straw and custom work, and **price history** across the years |
 | Expenses | Every input and expense, with search, filters and totals. **Price history** shows what was paid per unit, by type, product and date |
 | Yields | Harvested, used and net for each crop or variety |

@@ -20,15 +20,9 @@
   --good: #1c6b34;
   --amber-ink: #6e4a00;
   --amber-bg: #fdefc8;
-  /* chart colours, validated as a set; a slice keeps its colour in every year */
-  --c-seed: #257de0;
-  --c-fert: #f47230;
-  --c-chem: #00b894;
-  --c-mixed: #6a4ce2;
-  --c-other: #9aa4ab;
-  --c-left: #f2a600;
-  --c-in: #257de0;
-  --c-out: #f47230;
+  /* chart colours: money in and money out keep these everywhere */
+  --c-in: #23a55a;
+  --c-out: #b4231c;
   --head: 'Barlow Semi Condensed', 'Arial Narrow', sans-serif;
 }
 
@@ -104,38 +98,42 @@ main { max-width: 72rem; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.1rem 1.1rem 1.2rem; min-width: 0; }
 
 /* ---- overview ---- */
-.overview { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
-.overview > .panel:nth-child(-n+2) { grid-column: 1 / -1; }
-.fold { margin-top: 1rem; }
-.fold > summary { cursor: pointer; font-weight: 600; color: var(--link); padding: .5rem 0; }
+.fold { margin: 0 0 1rem; }
+.fold > summary { cursor: pointer; font-weight: 600; color: var(--link); padding: .25rem 0; }
 .fold[open] > summary { margin-bottom: .5rem; }
-.statement { border-collapse: collapse; width: 100%; max-width: 40rem; }
-.statement th, .statement td { padding: .25rem 0 .25rem 1rem; }
-.statement th[scope=row] { text-align: left; font-weight: 500; padding-left: 0; }
-.statement thead th { font: 600 .95rem var(--head); color: var(--muted); }
-.statement .big { font: 700 clamp(1.5rem, 5.5vw, 2.6rem)/1.1 var(--head); }
-.statement .before { color: var(--muted); font: 600 clamp(1rem, 3vw, 1.35rem) var(--head); }
-.statement tr.total th, .statement tr.total td { border-top: 3px solid var(--ink); padding-top: .45rem; }
-.statement tr.total th { font-weight: 600; }
-.statement tr.short .big { color: var(--bad); }
-.basis { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-top: .75rem; font-size: .92rem; color: var(--muted); }
-.basis select { width: auto; min-height: 2.2rem; }
 
-.acre-lead strong { font: 700 1.25rem var(--head); }
-.acre-bar { display: flex; gap: 2px; height: 3.25rem; margin: .25rem 0 1rem; }
-.acre-bar .seg { flex-basis: 0; min-width: 3px; }
-.acre-bar .seg:last-child { border-radius: 0 6px 6px 0; }
-.acre-bar .seg:hover, .acre-bar .seg:focus-visible { filter: brightness(1.12); }
-.c-seed { background: var(--c-seed); }
-.c-fert { background: var(--c-fert); }
-.c-chem { background: var(--c-chem); }
-.c-mixed { background: var(--c-mixed); }
-.c-other { background: var(--c-other); }
-.c-left { background: var(--c-left); }
+/* The headline carries the sky of the top bar. Green is money in and red is money out, everywhere. */
+.summary { --c-in: #38b96c; --c-out: #dc453c; background: var(--sky); color: #fff; border-radius: 14px; padding: 1.4rem 1.5rem 1.2rem; margin-bottom: 1rem; }
+.summary-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.summary h1 { font: 600 1.25rem var(--head); color: #c3d3e1; }
+.figure { margin: .15rem 0 .35rem; font: 700 clamp(3.1rem, 13vw, 5.75rem)/1 var(--head); color: #5fd68a; font-variant-numeric: tabular-nums; }
+.is-short .figure { color: #ff8f85; }
+.figure-notes { display: flex; flex-wrap: wrap; gap: .1rem 1.75rem; margin: 0 0 1.5rem; font-size: 1.05rem; color: #e4edf4; }
+.summary a { color: #fff; }
+.summary .btn { background: #fff; border-color: #fff; color: var(--sky); }
+.year-row { margin-top: .9rem; }
+.year-row h2 { font-size: 1.2rem; margin-bottom: .35rem; }
+.flow { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) 7.5rem; align-items: center; gap: .75rem; margin-bottom: .3rem; }
+.flow-money { grid-column: 3; grid-row: 1; text-align: right; font: 600 1.2rem var(--head); font-variant-numeric: tabular-nums; }
+.flow-track { grid-column: 2; grid-row: 1; display: block; height: 1.7rem; }
+.flow-track span { display: block; height: 100%; min-width: 2px; border-radius: 0 5px 5px 0; }
+.year-row ~ .year-row { color: #c3d3e1; }
+.year-row ~ .year-row .flow-track { height: .9rem; }
+
+.split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; margin-bottom: 1rem; }
+.ranked { list-style: none; margin: .5rem 0 0; padding: 0; }
+.ranked button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem 1rem; width: 100%; padding: .55rem 0; border: 0; background: none; cursor: pointer; text-align: left; }
+.ranked button:hover .who { text-decoration: underline; }
+.ranked .who { font-weight: 600; }
+.ranked .much { font: 700 1.2rem var(--head); font-variant-numeric: tabular-nums; }
+.ranked .track { grid-column: 1 / -1; display: block; height: .65rem; background: var(--sky-soft); border-radius: 0 4px 4px 0; }
+.ranked .track span { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; }
+.ranked .note { grid-column: 1 / -1; font-size: .92rem; color: var(--muted); }
+.foot { margin: .6rem 0 0; }
+
 .c-in { background: var(--c-in); }
 .c-out { background: var(--c-out); }
 .swatch { display: inline-block; width: .75rem; height: .75rem; border-radius: 2px; margin-right: .45rem; }
-.short-note { color: var(--bad); font-weight: 600; }
 
 table.key { width: 100%; border-collapse: collapse; }
 table.key th, table.key td { padding: .4rem 0 .4rem .75rem; border-bottom: 1px solid var(--line); text-align: left; font-weight: 400; vertical-align: middle; }
@@ -163,8 +161,6 @@ details summary { cursor: pointer; color: var(--link); margin: .6rem 0; }
   background: var(--surface); border: 1px solid var(--sky); border-radius: 6px; padding: .4rem .6rem; font-size: .9rem;
 }
 
-.hbars .track { width: 45%; }
-.hbar { display: block; height: .7rem; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--sky); }
 
 .rows { list-style: none; margin: 0; padding: 0; }
 .row { display: flex; justify-content: space-between; gap: 1rem; width: 100%; padding: .55rem 0; border: 0; border-bottom: 1px solid var(--line); background: none; cursor: pointer; text-align: left; }
@@ -179,6 +175,8 @@ details summary { cursor: pointer; color: var(--link); margin: .6rem 0; }
 .prices th, .prices td { padding-right: .75rem; white-space: nowrap; }
 .prices tbody th { white-space: normal; min-width: 7rem; }
 .filters .field { margin-bottom: 0; }
+.tally.income strong { color: var(--good); }
+.tally.expense strong { color: var(--c-out); }
 .tally strong { font: 700 1.6rem var(--head); }
 .records { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); }
 .records th, .records td { text-align: left; padding: .5rem .65rem; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -235,11 +233,20 @@ code { overflow-wrap: anywhere; background: var(--sky-soft); padding: 0 .25rem; 
 
 /* ---- tablets and phones ---- */
 @media (max-width: 52rem) {
-  .overview, .settings { grid-template-columns: minmax(0, 1fr); }
+  .split, .settings { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 40rem) {
   main { padding: 1rem .75rem 6rem; }
   h1 { font-size: 1.55rem; }
+  /* on a phone the headline runs edge to edge, joined to the top bar */
+  .summary { margin: -1rem -.75rem 1rem; border-radius: 0; padding: 1rem .9rem 1.1rem; }
+  .summary h1 { font-size: 1.2rem; }
+  .summary .head-actions { width: 100%; order: 2; }
+  .summary .head-actions .btn { flex: 1; }
+  .figure-notes { margin-bottom: 1.1rem; }
+  .flow { grid-template-columns: minmax(0, 1fr) auto; gap: .15rem .5rem; margin-bottom: .5rem; }
+  .flow-money { grid-column: 2; }
+  .flow-track { grid-column: 1 / -1; grid-row: 2; height: 1.2rem; }
   .brand { font-size: 1.15rem; }
   .badge { padding: .2rem .5rem; }
   .badge span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -250,8 +257,6 @@ code { overflow-wrap: anywhere; background: var(--sky-soft); padding: 0 .25rem; 
   .banner { bottom: 3.8rem; }
   .chart { margin-left: 2.8rem; }
   .month em { display: none; }
-  .hbars .track { width: 25%; }
-  .hbars td.muted { display: none; }
   .form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .records, .records tbody { display: block; }
   .records thead { display: none; }
