@@ -69,10 +69,8 @@ input[type=checkbox] { width: 1.15rem; min-height: 1.15rem; accent-color: var(--
   display: flex; align-items: center; gap: .75rem; padding: calc(.6rem + env(safe-area-inset-top)) 1rem .6rem;
   background: var(--sky); color: #fff;
 }
-.gear { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 2.4rem; height: 2.4rem; margin-left: -.45rem; border-radius: 6px; color: #fff; }
-.gear:hover { background: rgba(255, 255, 255, .12); }
-.gear[aria-current=page] { background: rgba(255, 255, 255, .2); }
-.gear svg { width: 1.6rem; height: 1.6rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.tabs-rule { display: none; }
+.gear svg { width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
 .brand { font: 700 1.35rem var(--head); color: #fff; text-decoration: none; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .year select { width: auto; min-height: 2.2rem; padding: .2rem .5rem; color: var(--ink); }
 .badge {
@@ -98,14 +96,20 @@ main { max-width: 72rem; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.1rem 1.1rem 1.2rem; min-width: 0; }
 
 /* ---- overview ---- */
-.fold { margin: 0 0 1rem; }
-.fold > summary { cursor: pointer; font-weight: 600; color: var(--link); padding: .25rem 0; }
-.fold[open] > summary { margin-bottom: .5rem; }
+/* The farm and year across the top, with the bell at the right. */
+.page-head { display: grid; grid-template-columns: 1fr auto 1fr; gap: .75rem; align-items: center; min-height: 2.75rem; margin-bottom: .75rem; }
+.page-head h1 { grid-column: 2; text-align: center; }
+.head-tools { grid-column: 3; justify-self: end; display: flex; gap: .75rem; align-items: center; }
+.btn.print { display: inline-flex; align-items: center; gap: .45rem; }
+.btn.print svg { width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.bell { position: relative; flex: none; width: 2.75rem; height: 2.75rem; display: grid; place-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 50%; cursor: pointer; color: var(--ink); }
+.bell svg { width: 1.4rem; height: 1.4rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.bell-count { position: absolute; top: -.3rem; right: -.3rem; min-width: 1.25rem; height: 1.25rem; padding: 0 .3rem; border-radius: 1rem; background: var(--canola); color: #1a1a1a; font-size: .8rem; font-weight: 700; line-height: 1.25rem; text-align: center; }
 
 /* The headline carries the sky of the top bar. Green is money in and red is money out, everywhere. */
 .summary { --c-in: #38b96c; --c-out: #dc453c; background: var(--sky); color: #fff; border-radius: 14px; padding: 1.4rem 1.5rem 1.2rem; margin-bottom: 1rem; }
 .summary-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 1rem; }
-.summary h1 { font: 600 1.25rem var(--head); color: #c3d3e1; }
+.summary-title { font: 600 1.25rem var(--head); color: #c3d3e1; }
 .figure { margin: .15rem 0 .35rem; font: 700 clamp(3.1rem, 13vw, 5.75rem)/1 var(--head); color: #5fd68a; font-variant-numeric: tabular-nums; }
 .is-short .figure { color: #ff8f85; }
 .figure-notes { display: flex; flex-wrap: wrap; gap: .1rem 1.75rem; margin: 0 0 1.5rem; font-size: 1.05rem; color: #e4edf4; }
@@ -236,8 +240,7 @@ code { overflow-wrap: anywhere; background: var(--sky-soft); padding: 0 .25rem; 
 @media (pointer: fine), (min-width: 40.01rem) {
   #app { display: grid; grid-template-columns: 14rem minmax(0, 1fr); min-height: 100vh; }
   .side { position: sticky; top: 0; height: 100vh; overflow-y: auto; background: var(--sky); color: #fff; }
-  .top { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .75rem .5rem; padding: 1rem .85rem; }
-  .top .year, .top .badge { grid-column: 1 / -1; }
+  .top { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; padding: 1rem .85rem; }
   .top .brand { margin: 0; min-width: 0; font-size: 1.25rem; }
   .year select { width: 100%; }
   .badge { justify-content: center; white-space: normal; }
@@ -245,7 +248,13 @@ code { overflow-wrap: anywhere; background: var(--sky-soft); padding: 0 .25rem; 
   .tabs a { padding: .65rem .8rem; font-size: 1.1rem; color: #c3d3e1; border: 0; border-left: 3px solid transparent; border-radius: 0 6px 6px 0; }
   .tabs a:hover { background: rgba(255, 255, 255, .08); }
   .tabs a[aria-current=page] { color: #fff; background: rgba(255, 255, 255, .13); border-left-color: var(--canola); }
+  .tabs-rule { display: block; height: 1px; margin: .6rem .2rem; background: rgba(255, 255, 255, .22); }
+  .tabs a.gear { display: flex; align-items: center; gap: .55rem; }
   main { width: 100%; max-width: 96rem; min-width: 0; padding: 1rem 1.25rem; overflow-x: auto; }
+  /* The header stays at the top; the boxes sit in the middle of the space under it. */
+  .home { display: flex; flex-direction: column; min-height: calc(100vh - 2rem); }
+  .home-body { margin: auto 0; }
+  .home-body > :last-child { margin-bottom: 0; }
 
   .dash { gap: .75rem; margin-bottom: .75rem; }
   .dash > .panel { padding: .8rem 1rem; }
@@ -275,6 +284,16 @@ code { overflow-wrap: anywhere; background: var(--sky-soft); padding: 0 .25rem; 
   .ranked .track { grid-column: 2; }
   .ranked .much { grid-column: 3; text-align: right; }
   .ranked .note { grid-column: 4; text-align: right; }
+}
+/* On a wide screen the page is centered on the whole screen, not just the space beside the menu. */
+@media (min-width: 100rem) {
+  #app { grid-template-columns: 14rem minmax(0, 1fr) 14rem; }
+}
+@media (max-height: 46rem) {
+  .page-head { min-height: 2rem; margin-bottom: .4rem; }
+  .page-head h1 { font-size: 1.45rem; }
+  .bell { width: 2.1rem; height: 2.1rem; }
+  .page-head .btn.print { min-height: 2.1rem; padding-top: .2rem; padding-bottom: .2rem; }
 }
 @media (min-width: 68rem) {
   .dash { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -312,7 +331,7 @@ code { overflow-wrap: anywhere; background: var(--sky-soft); padding: 0 .25rem; 
   h1 { font-size: 1.55rem; }
   /* on a phone the headline runs edge to edge, joined to the top bar */
   .summary { margin: -1rem -.75rem 1rem; border-radius: 0; padding: 1rem .9rem 1.1rem; }
-  .summary h1 { font-size: 1.2rem; }
+  .summary-title { font-size: 1.2rem; }
   .summary .head-actions { width: 100%; order: 2; }
   .summary .head-actions .btn { flex: 1; }
   .figure-notes { margin-bottom: 1.1rem; }
@@ -322,6 +341,9 @@ code { overflow-wrap: anywhere; background: var(--sky-soft); padding: 0 .25rem; 
   .brand { font-size: 1.15rem; }
   .badge { padding: .2rem .5rem; }
   .badge span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .gear svg { display: none; }
+  .page-head { gap: .4rem; }
+  .btn.print span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; justify-content: space-around; padding: 0 0 env(safe-area-inset-bottom); border-bottom: 0; border-top: 1px solid var(--line); }
   .tabs a { padding: .9rem .3rem .8rem; border-bottom: 0; border-top: 3px solid transparent; font-size: .95rem; }
   .tabs a[aria-current=page] { border-top-color: var(--canola); }
@@ -348,4 +370,27 @@ code { overflow-wrap: anywhere; background: var(--sky-soft); padding: 0 .25rem; 
 @media (max-width: 23rem) and (pointer: coarse) {
   .tabs { gap: 0; }
   .tabs a { font-size: .82rem; padding-left: .15rem; padding-right: .15rem; }
+}
+
+/* ---- the year-end report, which exists only on paper ---- */
+#report { display: none; }
+@media print {
+  @page { margin: 14mm; }
+  body.printing { background: #fff; }
+  body.printing > * { display: none !important; }
+  body.printing > #report { display: block !important; }
+  #report { color: #000; font-size: 10pt; }
+  #report h1 { font-size: 18pt; }
+  #report h2 { font-size: 12.5pt; margin: 14pt 0 4pt; break-after: avoid; }
+  #report .r-sub { margin: 2pt 0 0; color: #444; }
+  #report table { width: 100%; border-collapse: collapse; }
+  #report th, #report td { text-align: left; vertical-align: top; padding: 2.5pt 0 2.5pt 8pt; border-bottom: .5pt solid #ccc; }
+  #report th:first-child, #report td:first-child { padding-left: 0; }
+  #report th { border-bottom: 1pt solid #000; }
+  #report .num { text-align: right; white-space: nowrap; }
+  #report tr { break-inside: avoid; }
+  #report .total td { font-weight: 700; border-top: 1pt solid #000; }
+  #report .r-newpage { break-before: page; margin-top: 0; }
+  #report .r-in { color: #17703c; }
+  #report .r-out { color: #a01f19; }
 }

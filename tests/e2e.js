@@ -232,7 +232,7 @@ function step(text) { console.log('ok  ' + text); }
   assert.strictEqual(await ui.page.evaluate(() => FP.list(FP.store.data, 'expense').find((r) => r.item === 'DK 75 canola').field), 'North');
   step('an Excel spreadsheet uploads through the screens and matches its own totals');
 
-  await ui.page.locator('header').getByRole('link', { name: 'Settings' }).click();
+  await ui.page.locator('nav').getByRole('link', { name: 'Settings' }).click();
   await choose(ui.page, 'Upload Excel spreadsheet', book);
   await preview.getByText(/0 new, 10 already in Farm Pro/).waitFor();
   assert.strictEqual(await preview.getByLabel(/Farm locations/).inputValue(), 'North');
@@ -316,14 +316,39 @@ function step(text) { console.log('ok  ' + text); }
   assert.match(await ui.page.locator('.summary').innerText(), /(Left over|Short) in 2030[\s\S]*Income\s+\$[\d,]+\s+Expenses\s+\$[\d,]+/);
   assert.strictEqual(await ui.page.locator('main #basis').count(), 0);
   await ui.page.getByRole('heading', { name: 'Month by month' }).waitFor();
+  assert.match(await ui.page.locator('.page-head h1').innerText(), / 2030$/); // farm and year across the top
+  await ui.page.evaluate(() => FP.store.saveRecord({ kind: 'expense', date: '2030-08-01', item: 'Test Spray D', qty: 1, unit: 'acres', party: 'Co-op', category: 'Chemical' }));
+  assert.match(await ui.page.locator('#bell').getAttribute('aria-label'), /^\d+ entr(y needs|ies need) a look$/);
+  await ui.page.locator('#bell').click();
+  await ui.page.locator('dialog').getByRole('button', { name: /Test Spray D/ }).click();
+  await ui.page.locator('dialog').waitFor(); // the entry opens for fixing
+  await ui.page.keyboard.press('Escape');
   await ui.page.getByRole('heading', { name: 'Where it came from' }).waitFor();
   await ui.page.locator('.ranked').last().getByRole('button', { name: /Chemical/ }).click(); // a row opens its entries
   assert.strictEqual(await ui.page.locator('#f-category').inputValue(), 'Chemical');
-  await ui.page.locator('header').getByRole('link', { name: 'Settings' }).click();
+  await ui.page.locator('nav').getByRole('link', { name: 'Settings' }).click();
   assert.strictEqual(await ui.page.getByLabel('Count each expense in the').inputValue(), 'paid');
   await ui.page.locator('nav').getByRole('link', { name: 'Yields' }).click();
   await ui.page.getByRole('button', { name: 'Add yield' }).waitFor();
   step('the new overview, the counting year in Settings, and yields in place of bins');
+
+  // CSV export lives in Settings, under Yields; the year-end report prints from there or the overview
+  assert.deepStrictEqual(await ui.page.locator('nav a').allInnerTexts(), ['Overview', 'Income', 'Expenses', 'Yields', 'Settings']);
+  await ui.page.locator('nav').getByRole('link', { name: 'Expenses' }).click();
+  assert.strictEqual(await ui.page.getByRole('button', { name: /Export/ }).count(), 0);
+  await ui.page.locator('nav').getByRole('link', { name: 'Settings' }).click();
+  const [sheet] = await Promise.all([ui.page.waitForEvent('download'), ui.page.getByRole('button', { name: 'Export expenses (CSV)' }).click()]);
+  assert.strictEqual(sheet.suggestedFilename(), 'farm-pro-expenses-2030.csv');
+  assert.match(require('fs').readFileSync(await sheet.path(), 'utf8'), /Date,Product,Supplier[\s\S]*Test Spray C/);
+  await ui.page.evaluate(() => { window.printed = []; window.print = () => window.printed.push(document.getElementById('report').textContent); });
+  await ui.page.getByRole('button', { name: 'Print report' }).click();
+  await ui.page.locator('nav').getByRole('link', { name: 'Overview' }).click();
+  await ui.page.locator('.page-head').getByRole('button', { name: 'Print report' }).click();
+  const printed = await ui.page.evaluate(() => window.printed);
+  assert.strictEqual(printed.length, 2);
+  assert.match(printed[1], /2030 year-end report[\s\S]*Summary[\s\S]*Expenses by category[\s\S]*Chemical[\s\S]*Every expense entry[\s\S]*Test Spray C/);
+  assert.strictEqual(await ui.page.locator('#report').count(), 1); // one at a time, never stacked up
+  step('CSV files export from Settings, and the year-end report prints');
 
   // erasing needs a full minute's hold; the clock is faked so the test does not wait for it
   await ui.page.keyboard.press('Escape');

@@ -42,11 +42,11 @@ browser's **Add to Home Screen**. In Settings, enter your name so your entries a
 
 | Screen | What it is for |
 |---|---|
-| Overview | What is left over, this year against last, where the money came from and went, and month by month |
+| Overview | What is left over, this year against last, where the money came from and went, and month by month; a bell at the top lists entries that need a look, and a button prints the year-end report |
 | Income | Grain sales, seed rebates, screenings, straw and custom work, and **price history** across the years |
 | Expenses | Every input and expense, with search, filters and totals. **Price history** shows what was paid per unit, by type, product and date |
 | Yields | Harvested, used and net for each crop or variety |
-| Settings (the gear, top left) | Upload the Excel spreadsheets, download or upload a JSON backup, farm name, acres for each year, Google Drive |
+| Settings (under Yields) | Print the year-end report or save it as a PDF, export CSV files, upload the Excel spreadsheets, download or upload a JSON backup, farm name, acres for each year, Google Drive |
 
 The badge in the top bar answers "is my data safe?". Changes go to Drive one minute after the last edit,
 with a dated copy for each day (14 by default).

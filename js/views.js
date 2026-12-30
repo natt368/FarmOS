@@ -9,8 +9,7 @@
     costs: { q: '', category: '', party: '', crop: '', group: 'list' },
     sales: { q: '', type: '', party: '', item: '', group: 'list' },
     view: { expense: 'year', income: 'year' },
-    history: { expense: { type: '', product: '', from: '', to: '' }, income: { type: '', product: '', from: '', to: '' } },
-    open: { look: false }
+    history: { expense: { type: '', product: '', from: '', to: '' }, income: { type: '', product: '', from: '', to: '' } }
   };
 
   /* Which year an expense counts in. One choice for the whole farm, made in Settings. */
@@ -34,6 +33,10 @@
 
   function byDate(a, b) { return b.date.localeCompare(a.date) || b.updated.localeCompare(a.updated); }
   function sum(list) { return list.reduce(function (t, r) { return t + (r.total || 0); }, 0); }
+  function entries(kind, y) {
+    var counted = kind === 'expense' ? basis() : 'paid';
+    return FP.list(store.data, kind).filter(function (r) { return FP.yearOf(r, counted) === y; }).sort(byDate);
+  }
 
   /* ---- files: the Excel workbooks, and Farm Pro's own backup file ---- */
   var EXCEL = '.xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -283,7 +286,7 @@
       button('Add expense', '', function () { FP.forms.open('expense'); }));
     if (!s.income && !s.expense) {
       return h('section', { class: 'summary' }, h('div', { class: 'summary-top' },
-        h('h1', {}, store.hasRecords() ? 'Nothing entered for ' + s.year : 'Nothing entered yet'), add2));
+        h('h2', { class: 'summary-title' }, store.hasRecords() ? 'Nothing entered for ' + s.year : 'Nothing entered yet'), add2));
     }
     var short = s.balance < 0;
     var scale = Math.max(s.income, s.expense, prev ? prev.income : 0, prev ? prev.expense : 0, 1);
@@ -291,7 +294,7 @@
     return h('section', { class: 'summary' + (short ? ' is-short' : '') },
       h('div', { class: 'summary-top' },
         h('div', {},
-          h('h1', {}, (short ? 'Short in ' : 'Left over in ') + s.year),
+          h('h2', { class: 'summary-title' }, (short ? 'Short in ' : 'Left over in ') + s.year),
           h('p', { class: 'figure' }, fmt.whole(Math.abs(s.balance))),
           h('p', { class: 'figure-notes' },
             s.acres ? h('span', {}, fmt.money(Math.abs(s.balance) / s.acres) + ' an acre') : h('a', { href: '#settings' }, 'Enter acres to see it per acre'),
@@ -330,14 +333,22 @@
       foot ? h('p', { class: 'muted foot' }, foot) : null);
   }
 
-  function cameFrom(s) {
+  /* One row for each crop sold by the bushel, then one for each other kind of income. */
+  function sources(s) {
     var rows = s.commodities.map(function (c) {
-      return { name: c.item, money: c.money, go: showEntries('income', c.item === 'Unnamed' ? {} : { item: c.item }),
-        note: c.bushels ? fmt.money(c.avg) + '/bu' : '', more: c.bushels ? fmt.num(Math.round(c.bushels)) + ' bushels sold' : '' };
+      return { name: c.item, money: c.money, bushels: c.bushels, avg: c.avg, filter: c.item === 'Unnamed' ? {} : { item: c.item } };
     });
     Object.keys(FP.INCOME_TYPES).forEach(function (t) {
       var money = (s.byType[t] || 0) - (t === 'grain' ? s.grainMoney : 0);
-      if (money > 0.005) rows.push({ name: t === 'grain' ? 'Other grain sales' : FP.INCOME_TYPES[t], money: money, go: showEntries('income', { type: t }) });
+      if (money > 0.005) rows.push({ name: t === 'grain' ? 'Other grain sales' : FP.INCOME_TYPES[t], money: money, filter: { type: t } });
+    });
+    return rows;
+  }
+
+  function cameFrom(s) {
+    var rows = sources(s).map(function (c) {
+      return { name: c.name, money: c.money, go: showEntries('income', c.filter),
+        note: c.bushels ? fmt.money(c.avg) + '/bu' : '', more: c.bushels ? fmt.num(Math.round(c.bushels)) + ' bushels sold' : '' };
     });
     return ranked('Where it came from', largest(rows, 'sources', showEntries('income', {})), 'c-in', 'No income entered for ' + s.year + '.',
       s.bushels ? fmt.num(Math.round(s.bushels)) + ' bushels sold' + (s.acres ? ', ' + fmt.num(Math.round(s.bushels / s.acres * 10) / 10) + ' an acre.' : '.') : '');
@@ -400,22 +411,42 @@
   }
 
   /* A closed section that stays as it was left when the screen is redrawn. */
-  function fold(key, title, body) {
-    var el = h('details', { class: 'fold', open: state.open[key], ontoggle: function () { state.open[key] = el.open; } },
-      h('summary', {}, title), body);
+  function icon(d) {
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+    var path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', d);
+    svg.appendChild(path);
+    return svg;
+  }
+
+  function printButton(y) {
+    var el = h('button', { type: 'button', id: 'print', class: 'btn print', title: 'Print the ' + y + ' year-end report', onclick: function () { FP.report.print(y); } },
+      icon('M7 9V3h10v6M7 18H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M7 14h10v7H7Z'), h('span', {}, 'Print report'));
+    el.disabled = !entries('income', y).length && !entries('expense', y).length;
     return el;
   }
 
-  function needsLook(s) {
+  /* The bell holds what needs a look, so the overview itself stays clear. */
+  function bell(s) {
     var n = s.needsLook.length;
-    if (!n) return null;
-    return fold('look', n + (n === 1 ? ' entry needs a look' : ' entries need a look'),
-      h('ul', { class: 'rows' }, s.needsLook.map(function (x) {
-        var r = store.data.records[x.id];
-        return h('li', {}, h('button', { type: 'button', class: 'row', onclick: function () { FP.forms.open(r.kind, r); } },
-          h('span', {}, h('strong', {}, r.item || r.party), ' ', h('span', { class: 'muted' }, [r.party, fmt.date(r.date)].filter(Boolean).join(', '))),
-          h('span', { class: 'flag' }, x.why)));
-      })));
+    var label = n ? n + (n === 1 ? ' entry needs a look' : ' entries need a look') : 'Nothing needs a look';
+    return h('button', { type: 'button', id: 'bell', class: 'bell', 'aria-label': label, title: label, onclick: function () { lookDialog(s); } },
+      icon('M4 17c1-1 2-2.5 2-7a6 6 0 0 1 12 0c0 4.5 1 6 2 7ZM10 20.5a2.2 2.2 0 0 0 4 0'), n ? h('span', { class: 'bell-count', 'aria-hidden': 'true' }, n) : null);
+  }
+
+  function lookDialog(s) {
+    ui.dialog('Needs a look in ' + s.year, function (body, close) {
+      add(body, [s.needsLook.length
+        ? h('ul', { class: 'rows' }, s.needsLook.map(function (x) {
+          var r = store.data.records[x.id];
+          return h('li', {}, h('button', { type: 'button', class: 'row', onclick: function () { close(); FP.forms.open(r.kind, r); } },
+            h('span', {}, h('strong', {}, r.item || r.party), ' ', h('span', { class: 'muted' }, [r.party, fmt.date(r.date)].filter(Boolean).join(', '))),
+            h('span', { class: 'flag' }, x.why)));
+        }))
+        : h('p', {}, 'Nothing needs a look in ' + s.year + '.')]);
+    });
   }
 
   function overview(main) {
@@ -423,13 +454,14 @@
     var s = FP.summary(store.data, y, basis());
     var prev = yearList().indexOf(y - 1) >= 0 ? FP.summary(store.data, y - 1, basis()) : null;
     var any = s.income || s.expense;
-    add(main, [
-      h('div', { class: 'dash' }, headline(s, prev), any ? [monthly(s), cameFrom(s), wentTo(s)] : null),
-      store.hasRecords() ? null
-        : h('p', {}, 'Bring in your spreadsheets or a backup under ', h('a', { href: '#settings' }, 'Settings'), '.'),
-      basis() === 'crop' ? h('p', { class: 'muted' }, 'Expenses are counted in their crop year. Change this in Settings.') : null,
-      needsLook(s)
-    ]);
+    var farm = FP.setting(store.data, 'farmName', '') || 'Farm Pro';
+    add(main, [h('div', { class: 'home' },
+      h('div', { class: 'page-head' }, h('h1', {}, farm + ' ' + y), h('div', { class: 'head-tools' }, printButton(y), bell(s))),
+      h('div', { class: 'home-body' },
+        h('div', { class: 'dash' }, headline(s, prev), any ? [monthly(s), cameFrom(s), wentTo(s)] : null),
+        store.hasRecords() ? null
+          : h('p', {}, 'Bring in your spreadsheets or a backup under ', h('a', { href: '#settings' }, 'Settings'), '.'),
+        basis() === 'crop' ? h('p', { class: 'muted' }, 'Expenses are counted in their crop year. Change this in Settings.') : null))]);
   }
 
   /* ---- lists ---- */
@@ -595,7 +627,7 @@
     var f = cost ? state.costs : state.sales;
     var y = year();
     var counted = cost ? basis() : 'paid';
-    var all = FP.list(store.data, kind).filter(function (r) { return FP.yearOf(r, counted) === y; }).sort(byDate);
+    var all = entries(kind, y);
     var out = h('div', {});
     var shown = [];
 
@@ -627,7 +659,6 @@
     function filter(key) { return function (v) { f[key] = v; fill(); }; }
     add(main, [
       head(cost ? 'Expenses ' + y : 'Income ' + y,
-        button('Export CSV', '', function () { (cost ? exportCosts : exportSales)(shown); }),
         button(cost ? 'Add expense' : 'Add income', 'primary', function () { FP.forms.open(kind); })),
       viewToggle(kind, y),
       h('div', { class: 'filters' },
@@ -689,6 +720,21 @@
             onchange: function (e) { store.setSetting('acres:' + y, FP.num(e.target.value)); } }));
       })));
 
+    var shownYear = year();
+    function exportButton(kind, label, write) {
+      var el = button(label, '', function () { write(entries(kind, shownYear)); });
+      el.disabled = !entries(kind, shownYear).length;
+      return el;
+    }
+    var reports = h('section', { class: 'panel' }, h('h2', {}, 'Reports for ' + shownYear),
+      h('p', {}, 'These cover the year picked in the menu.'),
+      h('h3', {}, 'Year-end report'),
+      h('p', {}, 'In the print window, choose your printer, or "Save as PDF" to keep a copy.'),
+      h('div', { class: 'actions start' }, printButton(shownYear)),
+      h('h3', {}, 'Export CSV'),
+      h('p', {}, 'For opening in a spreadsheet.'),
+      h('div', { class: 'actions start' }, exportButton('expense', 'Export expenses (CSV)', exportCosts), exportButton('income', 'Export income (CSV)', exportSales)));
+
     var download = button('Download backup (JSON)', '', downloadBackup);
     download.disabled = !store.hasRecords();
     var files = h('section', { class: 'panel' }, h('h2', {}, 'Files'),
@@ -712,11 +758,11 @@
         return h('li', {}, h('span', { class: 'muted' }, fmt.when(e.t)), ' ', e.text);
       })) : h('p', { class: 'muted' }, 'No changes yet.'));
 
-    add(main, [head('Settings'), h('div', { class: 'settings' }, files, farm, FP.drive.pane(FP.render), erase, log)]);
+    add(main, [head('Settings'), h('div', { class: 'settings' }, reports, files, farm, FP.drive.pane(FP.render), erase, log)]);
   }
 
   FP.views = {
-    state: state, year: year, yearList: yearList, setYear: setYear, pickBackup: pickBackup, pickSpreadsheets: pickSpreadsheets, downloadBackup: downloadBackup,
+    state: state, basis: basis, entries: entries, sources: sources, year: year, yearList: yearList, setYear: setYear, pickBackup: pickBackup, pickSpreadsheets: pickSpreadsheets, downloadBackup: downloadBackup,
     deferRender: deferRender, overview: overview, income: function (m) { listView(m, 'income'); }, expenses: function (m) { listView(m, 'expense'); },
     yields: yields, settings: settings
   };
