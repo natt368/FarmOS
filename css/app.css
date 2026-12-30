@@ -75,6 +75,10 @@ input[type=checkbox] { width: 1.15rem; min-height: 1.15rem; accent-color: var(--
   display: flex; align-items: center; gap: .75rem; padding: calc(.6rem + env(safe-area-inset-top)) 1rem .6rem;
   background: var(--sky); color: #fff;
 }
+.gear { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 2.4rem; height: 2.4rem; margin-left: -.45rem; border-radius: 6px; color: #fff; }
+.gear:hover { background: rgba(255, 255, 255, .12); }
+.gear[aria-current=page] { background: rgba(255, 255, 255, .2); }
+.gear svg { width: 1.6rem; height: 1.6rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
 .brand { font: 700 1.35rem var(--head); color: #fff; text-decoration: none; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .year select { width: auto; min-height: 2.2rem; padding: .2rem .5rem; color: var(--ink); }
 .badge {
@@ -101,7 +105,10 @@ main { max-width: 72rem; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
 
 /* ---- overview ---- */
 .overview { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
-.ledger, .overview > .panel:nth-child(2), .overview > .attention { grid-column: 1 / -1; }
+.overview > .panel:nth-child(-n+2) { grid-column: 1 / -1; }
+.fold { margin-top: 1rem; }
+.fold > summary { cursor: pointer; font-weight: 600; color: var(--link); padding: .5rem 0; }
+.fold[open] > summary { margin-bottom: .5rem; }
 .statement { border-collapse: collapse; width: 100%; max-width: 40rem; }
 .statement th, .statement td { padding: .25rem 0 .25rem 1rem; }
 .statement th[scope=row] { text-align: left; font-weight: 500; padding-left: 0; }
@@ -159,7 +166,6 @@ details summary { cursor: pointer; color: var(--link); margin: .6rem 0; }
 .hbars .track { width: 45%; }
 .hbar { display: block; height: .7rem; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--sky); }
 
-.attention { border-color: var(--canola); background: #fffaeb; }
 .rows { list-style: none; margin: 0; padding: 0; }
 .row { display: flex; justify-content: space-between; gap: 1rem; width: 100%; padding: .55rem 0; border: 0; border-bottom: 1px solid var(--line); background: none; cursor: pointer; text-align: left; }
 .flag { display: inline-block; padding: .05rem .5rem; border-radius: 4px; background: var(--amber-bg); color: var(--amber-ink); font-weight: 600; font-size: .88rem; white-space: nowrap; }
@@ -169,6 +175,10 @@ details summary { cursor: pointer; color: var(--link); margin: .6rem 0; }
 .segmented { display: inline-flex; flex-wrap: wrap; border: 1px solid #aab6bd; border-radius: 6px; overflow: hidden; margin-bottom: .75rem; background: var(--surface); }
 .segmented button { border: 0; background: none; padding: .45rem .8rem; cursor: pointer; font-weight: 500; }
 .segmented button[aria-pressed=true] { background: var(--sky); color: #fff; }
+.scroll-x { overflow-x: auto; margin-bottom: 1.25rem; }
+.prices th, .prices td { padding-right: .75rem; white-space: nowrap; }
+.prices tbody th { white-space: normal; min-width: 7rem; }
+.filters .field { margin-bottom: 0; }
 .tally strong { font: 700 1.6rem var(--head); }
 .records { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); }
 .records th, .records td { text-align: left; padding: .5rem .65rem; border-bottom: 1px solid var(--line); vertical-align: top; }

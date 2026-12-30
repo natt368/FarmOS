@@ -232,7 +232,7 @@ function step(text) { console.log('ok  ' + text); }
   assert.strictEqual(await ui.page.evaluate(() => FP.list(FP.store.data, 'expense').find((r) => r.item === 'DK 75 canola').field), 'North');
   step('an Excel spreadsheet uploads through the screens and matches its own totals');
 
-  await ui.page.locator('nav').getByRole('link', { name: 'Settings' }).click();
+  await ui.page.locator('header').getByRole('link', { name: 'Settings' }).click();
   await choose(ui.page, 'Upload Excel spreadsheet', book);
   await preview.getByText(/0 new, 10 already in Farm Pro/).waitFor();
   assert.strictEqual(await preview.getByLabel(/Farm locations/).inputValue(), 'North');
@@ -285,6 +285,36 @@ function step(text) { console.log('ok  ' + text); }
   await ui.page.getByRole('heading', { name: 'Backed up' }).waitFor();
   assert.match(await ui.page.locator('dialog').innerText(), /My Drive \/ Farm books[\s\S]*owner@example\.com[\s\S]*Farm Pro backup - Test Farm\.json\.gz/);
   step('the folder browser and "Back up now" show where the backup went');
+
+  // price history: what one chemical cost per unit in each year, narrowed by date
+  await ui.page.keyboard.press('Escape');
+  await ui.page.evaluate(() => Promise.all([['2029-04-02', 'Test Spray A', 2, 600], ['2029-06-01', 'Test Spray B', 5, 500], ['2030-04-03', 'test spray a', 4, 1400], ['2030-05-01', 'Chemical', 500, 1000]]
+    .map(([date, item, qty, total]) => FP.store.saveRecord({ kind: 'expense', date, item, qty, total, unit: 'bag', party: 'Co-op', category: 'Chemical' }))));
+  await ui.page.locator('nav').getByRole('link', { name: 'Expenses' }).click();
+  await ui.page.getByRole('button', { name: 'Price history' }).click();
+  assert.strictEqual(await ui.page.getByLabel('Type').inputValue(), 'Chemical');
+  const prices = async () => (await ui.page.locator('table.prices').innerText()).replace(/\s+/g, ' ');
+  assert.doesNotMatch(await prices(), /Chemical bag/); // a season's bill is not a product with a unit price
+  assert.match(await prices(), /Total paid \$1,100 \$2,400/);
+  await ui.page.getByLabel('Product').selectOption('test spray a');
+  assert.match(await prices(), /2029 2030 Test Spray A bag \$300\.00 \$350\.00 Total paid \$600 \$1,400/);
+  await ui.page.getByLabel('From date').fill('2030-01-01');
+  assert.match(await prices(), /Per 2030 Test Spray A bag \$350\.00 Total paid \$1,400 Per acre farmed \$2\.80$/);
+  await ui.page.getByLabel('To date').fill('2030-01-02');
+  assert.match(await ui.page.locator('main').innerText(), /Nothing between those dates/);
+  step('price history shows what a chemical cost in each year, by type, product and date');
+
+  // the overview is three figures; which year an expense counts in is chosen in Settings
+  await ui.page.locator('nav').getByRole('link', { name: 'Overview' }).click();
+  assert.strictEqual(await ui.page.locator('main .panel:visible').count(), 0);
+  assert.strictEqual(await ui.page.locator('main #basis').count(), 0);
+  await ui.page.getByText('More detail').click();
+  await ui.page.getByRole('heading', { name: 'Month by month' }).waitFor();
+  await ui.page.locator('header').getByRole('link', { name: 'Settings' }).click();
+  assert.strictEqual(await ui.page.getByLabel('Count each expense in the').inputValue(), 'paid');
+  await ui.page.locator('nav').getByRole('link', { name: 'Yields' }).click();
+  await ui.page.getByRole('button', { name: 'Add yield' }).waitFor();
+  step('a short overview, the counting year in Settings, and yields in place of bins');
 
   // erasing needs a full minute's hold; the clock is faked so the test does not wait for it
   await ui.page.keyboard.press('Escape');

@@ -42,17 +42,17 @@ browser's **Add to Home Screen**. In Settings, enter your name so your entries a
 
 | Screen | What it is for |
 |---|---|
-| Overview | Income, costs and what is left, per acre, by month, by crop and by category |
-| Income | Grain sales, seed rebates, screenings, straw and custom work |
-| Expenses | Every input and expense, with search, filters and totals by category, supplier or product |
-| Bins | Harvested, used and net for each crop or variety |
-| Settings | Upload the Excel spreadsheets, download or upload a JSON backup, farm name, acres for each year, Google Drive |
+| Overview | The year's income, expenses and what is left. **More detail** adds per acre, by month, by crop and by category |
+| Income | Grain sales, seed rebates, screenings, straw and custom work, and **price history** across the years |
+| Expenses | Every input and expense, with search, filters and totals. **Price history** shows what was paid per unit, by type, product and date |
+| Yields | Harvested, used and net for each crop or variety |
+| Settings (the gear, top left) | Upload the Excel spreadsheets, download or upload a JSON backup, farm name, acres for each year, Google Drive |
 
 The badge in the top bar answers "is my data safe?". Changes go to Drive one minute after the last edit,
 with a dated copy for each day (14 by default).
 
-An expense paid in the fall for next year's crop can be marked with its **crop year**. The overview can count
-expenses either in the year they were paid or in their crop year.
+An expense paid in the fall for next year's crop can be marked with its **crop year**. Expenses count in the year
+they were paid, unless Settings is changed to count them in their crop year.
 
 ## Spreadsheets and backup files
 

@@ -3,7 +3,7 @@
   'use strict';
   var FP = window.FP, ui = FP.ui, h = ui.h, add = ui.add, fmt = ui.fmt, store = FP.store, drive = FP.drive, views = FP.views;
 
-  var ROUTES = [['overview', 'Overview'], ['income', 'Income'], ['expenses', 'Expenses'], ['bins', 'Bins'], ['settings', 'Settings']];
+  var TABS = [['overview', 'Overview'], ['income', 'Income'], ['expenses', 'Expenses'], ['yields', 'Yields']];
   var saveFailed = false;
   var ready = false;
 
@@ -69,7 +69,17 @@
   /* ---- frame ---- */
   function route() {
     var r = location.hash.slice(1);
-    return ROUTES.some(function (x) { return x[0] === r; }) ? r : 'overview';
+    return r === 'settings' || TABS.some(function (x) { return x[0] === r; }) ? r : 'overview';
+  }
+
+  function gear() {
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+    var path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', 'M9.96 4.89L10.26 2.15L13.74 2.15L14.04 4.89L15.59 5.53L17.74 3.81L20.19 6.26L18.47 8.41L19.11 9.96L21.85 10.26L21.85 13.74L19.11 14.04L18.47 15.59L20.19 17.74L17.74 20.19L15.59 18.47L14.04 19.11L13.74 21.85L10.26 21.85L9.96 19.11L8.41 18.47L6.26 20.19L3.81 17.74L5.53 15.59L4.89 14.04L2.15 13.74L2.15 10.26L4.89 9.96L5.53 8.41L3.81 6.26L6.26 3.81L8.41 5.53ZM12 8.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4Z');
+    svg.appendChild(path);
+    return h('a', { class: 'gear', href: '#settings', 'aria-label': 'Settings', title: 'Settings' }, svg);
   }
 
   function render() {
@@ -81,7 +91,7 @@
     views.yearList().forEach(function (y) { yearBox.appendChild(h('option', { value: y }, y)); });
     yearBox.value = views.year();
     document.getElementById('farm').textContent = FP.setting(store.data, 'farmName', '') || 'Farm Pro';
-    document.querySelectorAll('nav.tabs a').forEach(function (a) {
+    document.querySelectorAll('nav.tabs a, a.gear').forEach(function (a) {
       if (a.getAttribute('href') === '#' + r) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
     });
@@ -100,11 +110,12 @@
     app.textContent = '';
     add(app, [
       h('header', { class: 'top' },
+        gear(),
         h('a', { class: 'brand', href: '#overview', id: 'farm' }, 'Farm Pro'),
         h('label', { class: 'year' }, h('span', { class: 'sr' }, 'Year'),
           h('select', { id: 'year', onchange: function (e) { views.setYear(Number(e.target.value)); } })),
         FP.badge()),
-      h('nav', { class: 'tabs', 'aria-label': 'Sections' }, ROUTES.map(function (x) { return h('a', { href: '#' + x[0] }, x[1]); })),
+      h('nav', { class: 'tabs', 'aria-label': 'Sections' }, TABS.map(function (x) { return h('a', { href: '#' + x[0] }, x[1]); })),
       h('main', { id: 'main' })
     ]);
   }

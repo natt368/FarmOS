@@ -93,7 +93,7 @@
   function describe(r) {
     var what = [r.item, r.party].filter(Boolean).join(', ') || r.kind;
     var money = r.total ? ' $' + r.total.toLocaleString('en-CA') : '';
-    return (r.kind === 'expense' ? 'expense: ' : r.kind === 'income' ? 'income: ' : 'bin: ') + what + money;
+    return (r.kind === 'expense' ? 'expense: ' : r.kind === 'income' ? 'income: ' : 'yield: ') + what + money;
   }
 
   var store = {

@@ -1,4 +1,4 @@
-/* Add and edit windows for expenses, income and bins. */
+/* Add and edit windows for expenses, income and yields. */
 (function () {
   'use strict';
   var FP = window.FP, ui = FP.ui, h = ui.h, add = ui.add, fmt = ui.fmt, store = FP.store;
@@ -47,7 +47,7 @@
   function open(kind, rec, options) {
     var editing = !!(rec && rec.id);
     var r = Object.assign({ date: fmt.today(), unit: kind === 'income' ? 'bu' : '', category: 'Other', type: 'grain', year: Number(fmt.today().slice(0, 4)) }, options || {}, rec || {});
-    var noun = kind === 'expense' ? 'expense' : kind === 'income' ? 'income' : 'bin count';
+    var noun = kind === 'expense' ? 'expense' : kind === 'income' ? 'income' : 'yield';
 
     ui.dialog((editing ? 'Edit ' : 'Add ') + noun, function (body, close) {
       var perUnit = h('p', { class: 'muted per-unit', 'aria-live': 'polite' });

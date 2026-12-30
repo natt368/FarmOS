@@ -1,4 +1,4 @@
-/* The screens: overview, income, expenses, bins, settings. */
+/* The screens: overview, income, expenses, yields, settings. */
 (function () {
   'use strict';
   var FP = window.FP, ui = FP.ui, h = ui.h, add = ui.add, fmt = ui.fmt, store = FP.store;
@@ -6,10 +6,15 @@
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var state = {
     year: Number(localStorage.getItem('farmpro.year')) || null,
-    basis: localStorage.getItem('farmpro.basis') || 'paid',
     costs: { q: '', category: '', party: '', crop: '', group: 'list' },
-    sales: { q: '', type: '', party: '', item: '', group: 'list' }
+    sales: { q: '', type: '', party: '', item: '', group: 'list' },
+    view: { expense: 'year', income: 'year' },
+    history: { expense: { type: '', product: '', from: '', to: '' }, income: { type: '', product: '', from: '', to: '' } },
+    open: { look: false, more: false }
   };
+
+  /* Which year an expense counts in. One choice for the whole farm, made in Settings. */
+  function basis() { return FP.setting(store.data, 'basis', 'paid') === 'crop' ? 'crop' : 'paid'; }
 
   function yearList() {
     var list = FP.years(store.data), now = new Date().getFullYear();
@@ -112,7 +117,7 @@
                 return [line(y.year, 'income', y.sales, y.income, y.sheetIncome),
                   line(y.year, 'expenses', y.costs, y.expense, y.sheetCosts)];
               }))),
-            h('p', {}, h('strong', {}, parts.join(', ')), bins ? ' (including ' + bins + ' bin records).' : '.'),
+            h('p', {}, h('strong', {}, parts.join(', ')), bins ? ' (including ' + bins + ' yield records).' : '.'),
             would.added && would.kept
               ? h('p', { class: 'muted' }, 'A row whose amount or quantity you changed since the last upload comes in as a second entry. Delete the old one.')
               : null,
@@ -351,7 +356,7 @@
           h('tbody', {}, s.months.map(function (m, i) {
             return h('tr', {}, h('th', { scope: 'row' }, MONTHS[i]), h('td', { class: 'num' }, fmt.money(m.income)), h('td', { class: 'num' }, fmt.money(m.expense)));
           })))),
-      state.basis === 'crop' ? h('p', { class: 'muted' }, 'Expenses paid before this year for this crop show in January.') : null);
+      basis() === 'crop' ? h('p', { class: 'muted' }, 'Expenses paid before this year for this crop show in January.') : null);
   }
 
   function byCrop(s) {
@@ -375,7 +380,7 @@
     return add(box, [h('table', { class: 'key hbars' }, h('tbody', {}, s.categories.map(function (c) {
       return h('tr', {},
         h('th', { scope: 'row' }, h('button', { type: 'button', class: 'linkish', onclick: function () {
-          state.costs = { q: '', category: c.item, party: '', crop: '', group: 'list' }; location.hash = '#expenses';
+          state.costs = { q: '', category: c.item, party: '', crop: '', group: 'list' }; state.view.expense = 'year'; location.hash = '#expenses';
         } }, c.item)),
         h('td', { class: 'track' }, h('span', { class: 'hbar', style: 'width:' + (Math.max(c.money, 0) / max * 100) + '%' })),
         h('td', { class: 'num' }, fmt.whole(c.money)),
@@ -383,34 +388,39 @@
     })))]);
   }
 
+  /* A closed section that stays as it was left when the screen is redrawn. */
+  function fold(key, title, body) {
+    var el = h('details', { class: 'fold', open: state.open[key], ontoggle: function () { state.open[key] = el.open; } },
+      h('summary', {}, title), body);
+    return el;
+  }
+
   function needsLook(s) {
-    if (!s.needsLook.length) return null;
-    return h('section', { class: 'panel attention' }, h('h2', {}, 'Needs a look'),
-      h('ul', { class: 'rows' }, s.needsLook.map(function (n) {
-        var r = store.data.records[n.id];
+    var n = s.needsLook.length;
+    if (!n) return null;
+    return fold('look', n + (n === 1 ? ' entry needs a look' : ' entries need a look'),
+      h('ul', { class: 'rows' }, s.needsLook.map(function (x) {
+        var r = store.data.records[x.id];
         return h('li', {}, h('button', { type: 'button', class: 'row', onclick: function () { FP.forms.open(r.kind, r); } },
           h('span', {}, h('strong', {}, r.item || r.party), ' ', h('span', { class: 'muted' }, [r.party, fmt.date(r.date)].filter(Boolean).join(', '))),
-          h('span', { class: 'flag' }, n.why)));
+          h('span', { class: 'flag' }, x.why)));
       })));
   }
 
   function overview(main) {
     var y = year();
-    var s = FP.summary(store.data, y, state.basis);
-    var prev = yearList().indexOf(y - 1) >= 0 ? FP.summary(store.data, y - 1, state.basis) : null;
-    var basis = h('select', { id: 'basis', onchange: function (e) { state.basis = e.target.value; localStorage.setItem('farmpro.basis', state.basis); FP.render(); } },
-      h('option', { value: 'paid' }, 'year it was paid'), h('option', { value: 'crop' }, 'crop year it is for'));
-    basis.value = state.basis;
+    var s = FP.summary(store.data, y, basis());
+    var prev = yearList().indexOf(y - 1) >= 0 ? FP.summary(store.data, y - 1, basis()) : null;
     add(main, [
       head(FP.setting(store.data, 'farmName', 'Overview'),
         button('Add income', 'primary', function () { FP.forms.open('income'); }),
         button('Add expense', 'primary', function () { FP.forms.open('expense'); })),
       store.hasRecords() ? null
         : h('p', {}, 'Nothing entered yet. Bring in your spreadsheets or a backup under ', h('a', { href: '#settings' }, 'Settings'), '.'),
-      h('div', { class: 'overview' },
-        h('div', { class: 'ledger' }, statement(s, prev),
-          h('label', { class: 'basis' }, 'Count each expense in the ', basis)),
-        perAcre(s), needsLook(s), monthly(s), byCrop(s), byCategory(s))
+      h('div', { class: 'ledger' }, statement(s, prev),
+        basis() === 'crop' ? h('p', { class: 'muted' }, 'Expenses are counted in their crop year. Change this in Settings.') : null),
+      needsLook(s),
+      fold('more', 'More detail', h('div', { class: 'overview' }, perAcre(s), monthly(s), byCrop(s), byCategory(s)))
     ]);
   }
 
@@ -471,12 +481,108 @@
       })));
   }
 
+  function viewToggle(kind, y) {
+    return h('div', {}, segmented(state.view[kind], [['year', y + ' entries'], ['history', 'Price history']],
+      function (v) { state.view[kind] = v; FP.render(); }));
+  }
+
+  /* ---- price history: what was paid, or received, for one thing across the years ---- */
+  function historyView(main, kind) {
+    var cost = kind === 'expense';
+    var f = state.history[kind];
+    var all = FP.list(store.data, kind).filter(function (r) { return r.date; });
+    function typeOf(r) { return cost ? r.category : r.type; }
+    function nameKey(r) { return (r.item || '').trim().toLowerCase(); }
+
+    var types = {};
+    all.forEach(function (r) { types[typeOf(r)] = cost ? r.category : FP.INCOME_TYPES[r.type]; });
+    var usual = cost ? 'Chemical' : 'grain';
+    if (!types[f.type]) f.type = types[usual] ? usual : Object.keys(types).sort()[0] || '';
+    var ofType = all.filter(function (r) { return typeOf(r) === f.type; });
+    var names = {};
+    ofType.forEach(function (r) { if (nameKey(r) && !names[nameKey(r)]) names[nameKey(r)] = r.item.trim(); });
+    if (!names[f.product]) f.product = '';
+
+    var out = h('div', {});
+    function fill() {
+      var rows = ofType.filter(function (r) {
+        return (!f.product || nameKey(r) === f.product) && (!f.from || r.date >= f.from) && (!f.to || r.date <= f.to);
+      }).sort(byDate);
+      out.textContent = '';
+      if (!rows.length) return out.appendChild(h('p', {}, all.length ? 'Nothing between those dates.' : 'Nothing entered yet.'));
+
+      var years = {}, lines = {};
+      rows.forEach(function (r) {
+        var y = r.date.slice(0, 4);
+        years[y] = (years[y] || 0) + (r.total || 0);
+        /* An entry named only "Chemical" is a whole-season bill, not a product: it has no unit price. */
+        if (!r.qty || !r.total || (cost && nameKey(r) === f.type.toLowerCase())) return;
+        var unit = (r.unit || '').trim(), k = nameKey(r) + '|' + unit.toLowerCase();
+        var line = lines[k] = lines[k] || { name: names[nameKey(r)] || '(no name)', unit: unit, years: {} };
+        var c = line.years[y] = line.years[y] || { money: 0, qty: 0 };
+        c.money += r.total; c.qty += r.qty;
+      });
+      var cols = Object.keys(years).sort();
+      var acres = cols.map(function (y) { return FP.num(FP.setting(store.data, 'acres:' + y, null)); });
+      add(out, [
+        h('h2', {}, cost ? 'Price paid per unit' : 'Price received per unit'),
+        h('div', { class: 'scroll-x' }, h('table', { class: 'key prices' },
+          h('thead', {}, h('tr', {}, h('th', {}, cost ? 'Product' : 'Item'), h('th', {}, 'Per'),
+            cols.map(function (y) { return h('th', { class: 'num' }, y); }))),
+          h('tbody', {}, Object.keys(lines).sort().map(function (k) {
+            var line = lines[k];
+            return h('tr', {}, h('th', { scope: 'row' }, line.name), h('td', {}, line.unit || 'each'),
+              cols.map(function (y) {
+                var c = line.years[y];
+                return h('td', { class: 'num' }, c ? fmt.money(c.money / c.qty) : '–');
+              }));
+          })),
+          h('tfoot', {}, h('tr', {}, h('th', { scope: 'row', colspan: 2 }, cost ? 'Total paid' : 'Total received'),
+            cols.map(function (y) { return h('td', { class: 'num' }, fmt.whole(years[y])); })),
+            cost && acres.some(Boolean) ? h('tr', {}, h('th', { scope: 'row', colspan: 2 }, 'Per acre farmed'),
+              cols.map(function (y, i) { return h('td', { class: 'num' }, acres[i] ? fmt.money(years[y] / acres[i]) : '–'); })) : null))),
+        h('h2', {}, cost ? 'Each purchase' : 'Each sale'),
+        records(kind, rows)
+      ]);
+    }
+
+    function labelled(label, control) { return h('label', { class: 'field' }, h('span', {}, label), control); }
+    function choose(key, id, choices) {
+      var el = h('select', { id: id, onchange: function (e) { f[key] = e.target.value; if (key === 'type') f.product = ''; FP.render(); } },
+        choices.map(function (c) { return h('option', { value: c[0] }, c[1]); }));
+      el.value = f[key];
+      return el;
+    }
+    function day(key, id) {
+      return h('input', { id: id, type: 'date', value: f[key], onchange: function (e) { f[key] = e.target.value; fill(); } });
+    }
+    var typeChoices = Object.keys(types).sort().map(function (t) { return [t, types[t]]; });
+    var nameChoices = [['', 'All']].concat(Object.keys(names).sort().map(function (k) { return [k, names[k]]; }));
+
+    add(main, [
+      head('Price history', button(cost ? 'Add expense' : 'Add income', 'primary', function () { FP.forms.open(kind); })),
+      viewToggle(kind, year()),
+      h('div', { class: 'filters' },
+        labelled(cost ? 'Type' : 'Kind', choose('type', 'h-type', typeChoices)),
+        labelled(cost ? 'Product' : 'Crop or item', choose('product', 'h-product', nameChoices)),
+        labelled('From date', day('from', 'h-from')),
+        labelled('To date', day('to', 'h-to'))),
+      cost && names[f.type.toLowerCase()] ? h('p', { class: 'muted' },
+        'Entries named only “' + f.type + '” don’t say which product, so they have no unit price. They are in the totals. Tap one below to give it the product’s name.') : null,
+      cost && f.type === 'Chemical' && all.some(function (r) { return r.category === 'Crop inputs (mixed invoice)'; })
+        ? h('p', { class: 'muted' }, 'Chemical bought on mixed crop-input invoices is not counted here.') : null,
+      out
+    ]);
+    fill();
+  }
+
   function listView(main, kind) {
+    if (state.view[kind] === 'history') return historyView(main, kind);
     var cost = kind === 'expense';
     var f = cost ? state.costs : state.sales;
     var y = year();
-    var basis = cost ? state.basis : 'paid';
-    var all = FP.list(store.data, kind).filter(function (r) { return FP.yearOf(r, basis) === y; }).sort(byDate);
+    var counted = cost ? basis() : 'paid';
+    var all = FP.list(store.data, kind).filter(function (r) { return FP.yearOf(r, counted) === y; }).sort(byDate);
     var out = h('div', {});
     var shown = [];
 
@@ -510,6 +616,7 @@
       head(cost ? 'Expenses ' + y : 'Income ' + y,
         button('Export CSV', '', function () { (cost ? exportCosts : exportSales)(shown); }),
         button(cost ? 'Add expense' : 'Add income', 'primary', function () { FP.forms.open(kind); })),
+      viewToggle(kind, y),
       h('div', { class: 'filters' },
         h('input', { type: 'search', id: 'search', placeholder: 'Search', 'aria-label': 'Search', value: f.q, oninput: function (e) { filter('q')(e.target.value); } }),
         cost ? [options(distinct(all, 'category'), 'All categories', f.category, filter('category'), 'f-category'),
@@ -520,19 +627,19 @@
             options(distinct(all, 'item'), 'All crops and items', f.item, filter('item'), 'f-item')]),
       segmented(f.group, cost ? [['list', 'Each entry'], ['category', 'By category'], ['party', 'By supplier'], ['item', 'By product']]
         : [['list', 'Each entry'], ['party', 'By buyer'], ['item', 'By crop or item']], function (g) { f.group = g; FP.render(); }),
-      cost && basis === 'crop' ? h('p', { class: 'muted' }, 'Showing expenses for the ' + y + ' crop year. Change this on the overview.') : null,
+      cost && counted === 'crop' ? h('p', { class: 'muted' }, 'Showing expenses for the ' + y + ' crop year. Change this in Settings.') : null,
       out
     ]);
     fill();
   }
 
-  /* ---- bins ---- */
-  function bins(main) {
+  /* ---- yields (stored as 'bin' records, so older backups still load) ---- */
+  function yields(main) {
     var y = year();
     var rows = FP.list(store.data, 'bin').filter(function (r) { return r.year === y; })
       .sort(function (a, b) { return a.item.localeCompare(b.item, undefined, { numeric: true }); });
     add(main, [
-      head('Bins and production ' + y, button('Add crop', 'primary', function () { FP.forms.open('bin', null, { year: y, unit: 'bu' }); })),
+      head('Yields ' + y, button('Add yield', 'primary', function () { FP.forms.open('bin', null, { year: y, unit: 'bu' }); })),
       !rows.length
         ? h('p', {}, 'Record what each crop or variety yielded and how much was used on the farm. The app works out what is left.')
         : h('table', { class: 'key' },
@@ -552,11 +659,16 @@
     [thisYear, thisYear + 1].forEach(function (y) { if (yrs.indexOf(y) < 0) yrs.push(y); });
     yrs.sort(function (a, b) { return b - a; });
 
+    var counts = h('select', { id: 'basis', onchange: function (e) { store.setSetting('basis', e.target.value); } },
+      h('option', { value: 'paid' }, 'year it was paid'), h('option', { value: 'crop' }, 'crop year it is for'));
+    counts.value = basis();
+
     var farm = h('section', { class: 'panel' }, h('h2', {}, 'Farm'),
       h('label', { class: 'field' }, h('span', {}, 'Farm name'),
         h('input', { id: 'farm-name', type: 'text', value: FP.setting(store.data, 'farmName', ''), onchange: function (e) { store.setSetting('farmName', e.target.value.trim()); } })),
       h('label', { class: 'field' }, h('span', {}, 'Your name, shown on what you enter from this computer'),
         h('input', { id: 'my-name', type: 'text', value: store.who, onchange: function (e) { store.who = e.target.value.trim(); localStorage.setItem('farmpro.me', store.who); } })),
+      h('label', { class: 'field' }, h('span', {}, 'Count each expense in the'), counts),
       h('h3', {}, 'Acres farmed'),
       h('div', { class: 'acres' }, yrs.map(function (y) {
         return h('label', { class: 'field' }, h('span', {}, y),
@@ -593,6 +705,6 @@
   FP.views = {
     state: state, year: year, yearList: yearList, setYear: setYear, pickBackup: pickBackup, pickSpreadsheets: pickSpreadsheets, downloadBackup: downloadBackup,
     deferRender: deferRender, overview: overview, income: function (m) { listView(m, 'income'); }, expenses: function (m) { listView(m, 'expense'); },
-    bins: bins, settings: settings
+    yields: yields, settings: settings
   };
 })();
