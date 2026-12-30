@@ -109,13 +109,14 @@
     var app = document.getElementById('app');
     app.textContent = '';
     add(app, [
-      h('header', { class: 'top' },
-        gear(),
-        h('a', { class: 'brand', href: '#overview', id: 'farm' }, 'Farm Pro'),
-        h('label', { class: 'year' }, h('span', { class: 'sr' }, 'Year'),
-          h('select', { id: 'year', onchange: function (e) { views.setYear(Number(e.target.value)); } })),
-        FP.badge()),
-      h('nav', { class: 'tabs', 'aria-label': 'Sections' }, TABS.map(function (x) { return h('a', { href: '#' + x[0] }, x[1]); })),
+      h('div', { class: 'side' },
+        h('header', { class: 'top' },
+          gear(),
+          h('a', { class: 'brand', href: '#overview', id: 'farm' }, 'Farm Pro'),
+          h('label', { class: 'year' }, h('span', { class: 'sr' }, 'Year'),
+            h('select', { id: 'year', onchange: function (e) { views.setYear(Number(e.target.value)); } })),
+          FP.badge()),
+        h('nav', { class: 'tabs', 'aria-label': 'Sections' }, TABS.map(function (x) { return h('a', { href: '#' + x[0] }, x[1]); }))),
       h('main', { id: 'main' })
     ]);
   }

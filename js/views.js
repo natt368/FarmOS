@@ -310,19 +310,19 @@
     };
   }
 
-  /* The six largest, and the rest together. */
+  /* The five largest, and the rest together. */
   function largest(rows, restName, restGo) {
     rows.sort(function (a, b) { return b.money - a.money; });
-    if (rows.length <= 7) return rows;
-    var rest = rows.slice(6);
-    return rows.slice(0, 6).concat([{ name: rest.length + ' more ' + restName, money: rest.reduce(function (t, r) { return t + r.money; }, 0), go: restGo }]);
+    if (rows.length <= 6) return rows;
+    var rest = rows.slice(5);
+    return rows.slice(0, 5).concat([{ name: rest.length + ' more ' + restName, money: rest.reduce(function (t, r) { return t + r.money; }, 0), go: restGo }]);
   }
 
   function ranked(title, rows, cls, none, foot) {
     var max = Math.max.apply(null, rows.map(function (r) { return r.money; }).concat([1]));
     return h('section', { class: 'panel' }, h('h2', {}, title),
       !rows.length ? h('p', {}, none) : h('ul', { class: 'ranked' }, rows.map(function (r) {
-        return h('li', {}, h('button', { type: 'button', onclick: r.go },
+        return h('li', {}, h('button', { type: 'button', onclick: r.go, title: r.more || null },
           h('span', { class: 'who' }, r.name), h('span', { class: 'much' }, fmt.whole(r.money)),
           h('span', { class: 'track', 'aria-hidden': 'true' }, h('span', { class: cls, style: 'width:' + (Math.max(r.money, 0) / max * 100) + '%' })),
           r.note ? h('span', { class: 'note' }, r.note) : null));
@@ -333,7 +333,7 @@
   function cameFrom(s) {
     var rows = s.commodities.map(function (c) {
       return { name: c.item, money: c.money, go: showEntries('income', c.item === 'Unnamed' ? {} : { item: c.item }),
-        note: c.bushels ? fmt.money(c.avg) + ' a bushel, ' + fmt.num(Math.round(c.bushels)) + ' bu' : '' };
+        note: c.bushels ? fmt.money(c.avg) + '/bu' : '', more: c.bushels ? fmt.num(Math.round(c.bushels)) + ' bushels sold' : '' };
     });
     Object.keys(FP.INCOME_TYPES).forEach(function (t) {
       var money = (s.byType[t] || 0) - (t === 'grain' ? s.grainMoney : 0);
@@ -346,7 +346,7 @@
   function wentTo(s) {
     var rows = s.categories.map(function (c) {
       return { name: c.item, money: c.money, go: showEntries('expense', { category: c.item }),
-        note: s.acres ? fmt.money(c.money / s.acres) + ' an acre' : '' };
+        note: s.acres ? fmt.money(c.money / s.acres) + '/ac' : '' };
     });
     return ranked('Where it went', largest(rows, 'categories', showEntries('expense', {})), 'c-out', 'No expenses entered for ' + s.year + '.',
       s.expense && s.bushels ? 'All expenses come to ' + fmt.money(s.expense / s.bushels) + ' for each bushel sold.' : '');
@@ -354,7 +354,7 @@
 
   function monthly(s) {
     if (!s.income && !s.expense) {
-      return h('section', { class: 'panel' }, h('h2', {}, 'Month by month'), h('p', {}, 'Nothing entered for ' + s.year + ' yet.'));
+      return h('section', { class: 'panel by-month' }, h('h2', {}, 'Month by month'), h('p', {}, 'Nothing entered for ' + s.year + ' yet.'));
     }
     var max = Math.max.apply(null, s.months.map(function (m) { return Math.max(m.income, m.expense); }).concat([1]));
     var step = Math.pow(10, Math.floor(Math.log10(max)));
@@ -373,7 +373,7 @@
       tip.hidden = false;
       tip.style.left = Math.min(Math.max(col.offsetLeft + col.offsetWidth / 2, 90), col.parentNode.offsetWidth - 90) + 'px';
     }
-    return h('section', { class: 'panel' },
+    return h('section', { class: 'panel by-month' },
       h('h2', {}, 'Month by month'),
       h('p', { class: 'legend' }, h('span', {}, h('i', { class: 'swatch c-in' }), 'Income'), h('span', {}, h('i', { class: 'swatch c-out' }), 'Expenses')),
       h('div', { class: 'chart' },
@@ -422,13 +422,13 @@
     var y = year();
     var s = FP.summary(store.data, y, basis());
     var prev = yearList().indexOf(y - 1) >= 0 ? FP.summary(store.data, y - 1, basis()) : null;
+    var any = s.income || s.expense;
     add(main, [
-      headline(s, prev),
+      h('div', { class: 'dash' }, headline(s, prev), any ? [monthly(s), cameFrom(s), wentTo(s)] : null),
       store.hasRecords() ? null
         : h('p', {}, 'Bring in your spreadsheets or a backup under ', h('a', { href: '#settings' }, 'Settings'), '.'),
       basis() === 'crop' ? h('p', { class: 'muted' }, 'Expenses are counted in their crop year. Change this in Settings.') : null,
-      needsLook(s),
-      s.income || s.expense ? [h('div', { class: 'split' }, cameFrom(s), wentTo(s)), monthly(s)] : null
+      needsLook(s)
     ]);
   }
 

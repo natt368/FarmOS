@@ -1,6 +1,6 @@
 # Farm Pro
 
-Farm income, expenses and crop inputs for farm managers. It runs in the browser on computers and phones,
+Farm income, expenses and crop inputs for farm managers. It is designed for computers and runs in the browser,
 works offline, and backs up to (and syncs through) a Google Drive folder.
 
 **This repository is public.** Never commit farm records, spreadsheets or backup files.

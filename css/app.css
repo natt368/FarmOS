@@ -120,7 +120,8 @@ main { max-width: 72rem; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
 .year-row ~ .year-row { color: #c3d3e1; }
 .year-row ~ .year-row .flow-track { height: .9rem; }
 
-.split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; margin-bottom: 1rem; }
+.dash { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; margin-bottom: 1rem; }
+.dash > * { margin: 0; }
 .ranked { list-style: none; margin: .5rem 0 0; padding: 0; }
 .ranked button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem 1rem; width: 100%; padding: .55rem 0; border: 0; background: none; cursor: pointer; text-align: left; }
 .ranked button:hover .who { text-decoration: underline; }
@@ -231,11 +232,82 @@ code { overflow-wrap: anywhere; background: var(--sky-soft); padding: 0 .25rem; 
 .banner span { flex: 1 1 18rem; }
 .loading { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; padding: 1rem; text-align: center; background: var(--ground); }
 
-/* ---- tablets and phones ---- */
-@media (max-width: 52rem) {
-  .split, .settings { grid-template-columns: minmax(0, 1fr); }
+/* ---- computers, which this is designed for: menu down the left, the whole overview on one screen ---- */
+@media (pointer: fine), (min-width: 40.01rem) {
+  #app { display: grid; grid-template-columns: 14rem minmax(0, 1fr); min-height: 100vh; }
+  .side { position: sticky; top: 0; height: 100vh; overflow-y: auto; background: var(--sky); color: #fff; }
+  .top { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .75rem .5rem; padding: 1rem .85rem; }
+  .top .year, .top .badge { grid-column: 1 / -1; }
+  .top .brand { margin: 0; min-width: 0; font-size: 1.25rem; }
+  .year select { width: 100%; }
+  .badge { justify-content: center; white-space: normal; }
+  .tabs { flex-direction: column; gap: .2rem; padding: .25rem .6rem 1rem; background: none; border: 0; }
+  .tabs a { padding: .65rem .8rem; font-size: 1.1rem; color: #c3d3e1; border: 0; border-left: 3px solid transparent; border-radius: 0 6px 6px 0; }
+  .tabs a:hover { background: rgba(255, 255, 255, .08); }
+  .tabs a[aria-current=page] { color: #fff; background: rgba(255, 255, 255, .13); border-left-color: var(--canola); }
+  main { width: 100%; max-width: 96rem; min-width: 0; padding: 1rem 1.25rem; overflow-x: auto; }
+
+  .dash { gap: .75rem; margin-bottom: .75rem; }
+  .dash > .panel { padding: .8rem 1rem; }
+  .dash h2 { font-size: 1.2rem; }
+  .dash .legend { margin-bottom: .25rem; }
+  .summary { padding: .8rem 1.1rem; }
+  .summary-top { flex-wrap: nowrap; }
+  .summary .head-actions { flex-direction: column; flex-wrap: nowrap; }
+  .summary .head-actions .btn { min-height: 2.2rem; }
+  .figure { font-size: clamp(3rem, 4.6vw, 4.25rem); margin: 0 0 .2rem; }
+  .figure-notes { margin-bottom: .25rem; }
+  .year-row { display: grid; grid-template-columns: 3.25rem minmax(0, 1fr); margin-top: .5rem; }
+  .year-row h2 { grid-row: 1 / span 2; margin: 0; }
+  .year-row .flow { grid-column: 2; }
+  .flow { grid-template-columns: 4.75rem minmax(0, 1fr) 6.25rem; gap: .6rem; margin-bottom: .2rem; }
+  .flow-track { height: 1.4rem; }
+  .year-row ~ .year-row .flow-track { height: .85rem; }
+
+  .by-month { display: flex; flex-direction: column; }
+  .by-month .chart { flex: 1 0 9rem; height: auto; margin-bottom: 1.5rem; }
+
+  .ranked button { grid-template-columns: minmax(6rem, 1fr) minmax(2.5rem, 1.1fr) 6rem 4.75rem; align-items: center; gap: .6rem; padding: .16rem 0; }
+  .dash .ranked { margin-top: .35rem; }
+  .dash .foot { margin-top: .35rem; font-size: .92rem; }
+  .ranked .who, .ranked .track, .ranked .much, .ranked .note { grid-row: 1; }
+  .ranked .who { grid-column: 1; line-height: 1.2; }
+  .ranked .track { grid-column: 2; }
+  .ranked .much { grid-column: 3; text-align: right; }
+  .ranked .note { grid-column: 4; text-align: right; }
 }
-@media (max-width: 40rem) {
+@media (min-width: 68rem) {
+  .dash { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash > .summary:only-child { grid-column: 1 / -1; }
+}
+
+/* A tall monitor has room to breathe: the same screen, larger. */
+@media (min-width: 68rem) and (min-height: 50rem) {
+  .summary { padding: 1.3rem 1.5rem; }
+  .figure { font-size: clamp(4rem, 5.5vw, 5.75rem); }
+  .figure-notes { margin-bottom: .75rem; }
+  .year-row { margin-top: 1rem; }
+  .flow { margin-bottom: .4rem; }
+  .flow-track { height: 2rem; }
+  .year-row ~ .year-row .flow-track { height: 1.1rem; }
+  .by-month .chart { flex-basis: 16rem; }
+  .ranked button { padding: .55rem 0; }
+  .ranked .track, .ranked .track span { height: .9rem; }
+}
+
+/* ---- narrow windows ---- */
+@media (max-width: 60rem) and (pointer: fine) {
+  #app { grid-template-columns: 11rem minmax(0, 1fr); }
+  main { padding: 1rem .85rem; }
+  .records th, .records td { padding: .45rem .35rem; }
+  .records th:nth-child(5), .records td.u, .records th:nth-child(7), .records td.c { display: none; }
+  .records td.d, .records td.q, .records td.t { white-space: normal; }
+}
+@media (max-width: 52rem) {
+  .settings { grid-template-columns: minmax(0, 1fr); }
+}
+/* ---- phones: they still work, with a simple stacked layout. A narrow window on a computer is not a phone. ---- */
+@media (max-width: 40rem) and (pointer: coarse) {
   main { padding: 1rem .75rem 6rem; }
   h1 { font-size: 1.55rem; }
   /* on a phone the headline runs edge to edge, joined to the top bar */
@@ -273,7 +345,7 @@ code { overflow-wrap: anywhere; background: var(--sky-soft); padding: 0 .25rem; 
   .segmented { display: grid; grid-template-columns: 1fr 1fr; }
 }
 /* The narrowest phones still fit every tab. */
-@media (max-width: 23rem) {
+@media (max-width: 23rem) and (pointer: coarse) {
   .tabs { gap: 0; }
   .tabs a { font-size: .82rem; padding-left: .15rem; padding-right: .15rem; }
 }
