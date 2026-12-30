@@ -487,6 +487,9 @@
   }
 
   /* ---- price history: what was paid, or received, for one thing across the years ---- */
+  /* Inputs billed by the acre usually list the same land on every bill, so two such bills cannot be averaged. */
+  var SEASON_BILLED = ['Seed', 'Seed treatment', 'Fertilizer', 'Chemical', 'Crop inputs (mixed invoice)'];
+
   function historyView(main, kind) {
     var cost = kind === 'expense';
     var f = state.history[kind];
@@ -519,8 +522,8 @@
         if (!r.qty || !r.total || (cost && nameKey(r) === f.type.toLowerCase())) return;
         var unit = (r.unit || '').trim(), k = nameKey(r) + '|' + unit.toLowerCase();
         var line = lines[k] = lines[k] || { name: names[nameKey(r)] || '(no name)', unit: unit, years: {} };
-        var c = line.years[y] = line.years[y] || { money: 0, qty: 0 };
-        c.money += r.total; c.qty += r.qty;
+        var c = line.years[y] = line.years[y] || { money: 0, qty: 0, n: 0 };
+        c.money += r.total; c.qty += r.qty; c.n++;
       });
       var cols = Object.keys(years).sort();
       var acres = cols.map(function (y) { return FP.num(FP.setting(store.data, 'acres:' + y, null)); });
@@ -534,7 +537,9 @@
             return h('tr', {}, h('th', { scope: 'row' }, line.name), h('td', {}, line.unit || 'each'),
               cols.map(function (y) {
                 var c = line.years[y];
-                return h('td', { class: 'num' }, c ? fmt.money(c.money / c.qty) : '–');
+                if (!c) return h('td', { class: 'num' }, '–');
+                var several = cost && c.n > 1 && /^ac(res?)?$/i.test(line.unit) && SEASON_BILLED.indexOf(f.type) >= 0;
+                return h('td', { class: 'num' }, several ? 'see below' : fmt.money(c.money / c.qty));
               }));
           })),
           h('tfoot', {}, h('tr', {}, h('th', { scope: 'row', colspan: 2 }, cost ? 'Total paid' : 'Total received'),
@@ -568,7 +573,7 @@
         labelled('From date', day('from', 'h-from')),
         labelled('To date', day('to', 'h-to'))),
       cost && names[f.type.toLowerCase()] ? h('p', { class: 'muted' },
-        'Entries named only “' + f.type + '” don’t say which product, so they have no unit price. They are in the totals. Tap one below to give it the product’s name.') : null,
+        'Entries named only “' + f.type + '” don’t say which product, so they have no unit price. They are in the totals. Tap one below to enter the product’s name, quantity and unit.') : null,
       cost && f.type === 'Chemical' && all.some(function (r) { return r.category === 'Crop inputs (mixed invoice)'; })
         ? h('p', { class: 'muted' }, 'Chemical bought on mixed crop-input invoices is not counted here.') : null,
       out

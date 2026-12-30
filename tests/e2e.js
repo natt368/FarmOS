@@ -302,6 +302,12 @@ function step(text) { console.log('ok  ' + text); }
   assert.match(await prices(), /Per 2030 Test Spray A bag \$350\.00 Total paid \$1,400 Per acre farmed \$2\.80$/);
   await ui.page.getByLabel('To date').fill('2030-01-02');
   assert.match(await ui.page.locator('main').innerText(), /Nothing between those dates/);
+  await ui.page.getByLabel('From date').fill('');
+  await ui.page.getByLabel('To date').fill('');
+  await ui.page.evaluate(() => Promise.all(['2030-06-01', '2030-07-01'].map((date) =>
+    FP.store.saveRecord({ kind: 'expense', date, item: 'Test Spray C', qty: 500, total: 1000, unit: 'acres', party: 'Co-op', category: 'Chemical' }))));
+  await ui.page.getByLabel('Product').selectOption('test spray c');
+  assert.match(await prices(), /Test Spray C acres see below/); // two bills over the same land are not averaged
   step('price history shows what a chemical cost in each year, by type, product and date');
 
   // the overview is three figures; which year an expense counts in is chosen in Settings
