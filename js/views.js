@@ -194,6 +194,72 @@
   }
   function button(label, cls, onclick) { return h('button', { type: 'button', class: 'btn ' + cls, onclick: onclick }, label); }
 
+  /* ---- press and hold, for what cannot be taken back ---- */
+  var HOLD_SECONDS = 60;
+  var held = null; // while a button is being held: { missed: did the screen need redrawing? }
+
+  /* The screen is not redrawn under a finger: that would start the minute over. */
+  function deferRender() {
+    if (held) held.missed = true;
+    return !!held;
+  }
+
+  /* Calls done() only after the button was held for the whole time and then let go on the button. */
+  function holdButton(label, done) {
+    var idle = 'Hold ' + HOLD_SECONDS + ' seconds to ' + label;
+    var fill = h('span', { class: 'hold-fill', 'aria-hidden': 'true' });
+    var words = h('span', { class: 'hold-words' }, idle);
+    var btn = h('button', { type: 'button', class: 'btn danger-quiet hold' }, fill, words);
+    var timer = null, started = 0;
+
+    function full() { return performance.now() - started >= HOLD_SECONDS * 1000; }
+    function tick() {
+      var passed = (performance.now() - started) / 1000;
+      fill.style.width = Math.min(100, passed / HOLD_SECONDS * 100) + '%';
+      words.textContent = full() ? 'Let go to continue' : 'Keep holding… ' + Math.ceil(HOLD_SECONDS - passed) + ' seconds';
+    }
+    function start() {
+      if (timer || held) return;
+      held = { missed: false };
+      started = performance.now();
+      timer = setInterval(tick, 200);
+      tick();
+      window.addEventListener('blur', cancel);
+      window.addEventListener('hashchange', cancel);
+      document.addEventListener('visibilitychange', cancel);
+    }
+    function stop(letGo) {
+      if (!timer) return;
+      var complete = letGo && full(), missed = held.missed;
+      clearInterval(timer); timer = null; held = null;
+      window.removeEventListener('blur', cancel);
+      window.removeEventListener('hashchange', cancel);
+      document.removeEventListener('visibilitychange', cancel);
+      fill.style.width = '0';
+      words.textContent = idle;
+      if (missed) FP.render();
+      if (complete) done();
+      else ui.toast('Nothing was erased. Hold the button for the full ' + HOLD_SECONDS + ' seconds.');
+    }
+    function cancel() { stop(false); }
+    function isKey(e) { return e.key === ' ' || e.key === 'Enter'; }
+
+    btn.addEventListener('pointerdown', function (e) { if (e.button === 0) start(); });
+    btn.addEventListener('pointerup', function () { stop(true); });
+    btn.addEventListener('pointercancel', cancel);
+    btn.addEventListener('pointerleave', cancel);
+    /* A finger that slides off the button does not count as leaving it, so check where it is. */
+    btn.addEventListener('pointermove', function (e) {
+      var box = btn.getBoundingClientRect();
+      if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) cancel();
+    });
+    btn.addEventListener('keydown', function (e) { if (isKey(e)) { e.preventDefault(); if (!e.repeat) start(); } });
+    btn.addEventListener('keyup', function (e) { if (isKey(e)) { e.preventDefault(); stop(true); } });
+    btn.addEventListener('blur', cancel);
+    btn.addEventListener('contextmenu', function (e) { e.preventDefault(); }); // a long press on a phone
+    return btn;
+  }
+
   /* ---- overview ---- */
   function statement(s, prev) {
     function row(label, now, before, cls) {
@@ -510,7 +576,7 @@
 
     var erase = h('section', { class: 'panel' }, h('h2', {}, 'Erase'),
       h('p', {}, 'Removes every record, on this computer and, at the next backup, on the others.'),
-      h('div', { class: 'actions start' }, button('Erase all records', 'danger-quiet', function () {
+      h('div', { class: 'actions start' }, holdButton('erase all records', function () {
         ui.confirm('Erase all records?', 'Download a backup file first if you may want these records again.', 'Erase everything', true).then(function (ok) {
           if (ok) store.replaceAll(Object.assign(FP.emptyData(), { settings: FP.clone(store.data.settings) }), 'erased all records');
         });
@@ -526,7 +592,7 @@
 
   FP.views = {
     state: state, year: year, yearList: yearList, setYear: setYear, pickBackup: pickBackup, pickSpreadsheets: pickSpreadsheets, downloadBackup: downloadBackup,
-    overview: overview, income: function (m) { listView(m, 'income'); }, expenses: function (m) { listView(m, 'expense'); },
+    deferRender: deferRender, overview: overview, income: function (m) { listView(m, 'income'); }, expenses: function (m) { listView(m, 'expense'); },
     bins: bins, settings: settings
   };
 })();

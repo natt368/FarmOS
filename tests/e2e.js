@@ -286,6 +286,40 @@ function step(text) { console.log('ok  ' + text); }
   assert.match(await ui.page.locator('dialog').innerText(), /My Drive \/ Farm books[\s\S]*owner@example\.com[\s\S]*Farm Pro backup - Test Farm\.json\.gz/);
   step('the folder browser and "Back up now" show where the backup went');
 
+  // erasing needs a full minute's hold; the clock is faked so the test does not wait for it
+  await ui.page.keyboard.press('Escape');
+  await ui.page.evaluate(() => { location.hash = '#settings'; });
+  await ui.page.clock.install();
+  const erase = ui.page.locator('button.hold');
+  const count = () => ui.page.evaluate(() => Object.keys(FP.store.data.records).length);
+  const kept = await count();
+  assert(kept > 0);
+  const press = async () => { await erase.scrollIntoViewIfNeeded(); await erase.hover(); await ui.page.mouse.down(); };
+  const nothingHappened = async () => {
+    assert.strictEqual(await ui.page.locator('dialog').count(), 0);
+    assert.strictEqual(await count(), kept);
+    assert.match(await erase.innerText(), /^Hold 60 seconds to erase all records$/);
+  };
+  await erase.click();
+  await nothingHappened();
+  await press(); await ui.page.clock.runFor(59000);
+  assert.match(await erase.innerText(), /Keep holding… [12] seconds/);
+  await ui.page.mouse.up();
+  await nothingHappened();
+  await press(); await ui.page.clock.runFor(61000);
+  await ui.page.mouse.move(2, 2); await ui.page.mouse.up(); // slid off: changed my mind
+  await nothingHappened();
+  await erase.focus(); await ui.page.keyboard.down('Space'); await ui.page.clock.runFor(5000); await ui.page.keyboard.up('Space');
+  await nothingHappened();
+  await press(); await ui.page.clock.runFor(30000);
+  await ui.page.evaluate(() => FP.render()); // a screen refresh halfway does not start the minute over
+  await ui.page.clock.runFor(30500);
+  assert.match(await erase.innerText(), /Let go to continue/);
+  await ui.page.mouse.up();
+  await ui.page.getByRole('button', { name: 'Erase everything' }).click();
+  await ui.page.waitForFunction(() => !Object.keys(FP.store.data.records).length);
+  step('erasing everything takes a 60 second press and hold, then a yes');
+
   assert.deepStrictEqual(problems, []);
   step('no script errors on any computer');
   await browser.close(); server.close();

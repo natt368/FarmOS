@@ -64,6 +64,8 @@ is read on your computer; only the records go on to your Google Drive backup.
 Uploading the same workbook again adds nothing. A row whose amount or quantity was changed in the spreadsheet
 comes in as a second entry, so delete the old one. Categories are guessed from product names; look them over.
 
+**Settings → Erase** only works if the button is held down for 60 seconds, then confirmed.
+
 Google Drive is the everyday backup. **Settings → Download backup (JSON)** saves a copy to the computer, and
 **Upload backup (JSON)** brings one back, either adding to what is there or replacing it.
 

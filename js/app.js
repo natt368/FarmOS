@@ -73,7 +73,7 @@
   }
 
   function render() {
-    if (!ready) return;
+    if (!ready || views.deferRender()) return;
     var r = route();
     var focusId = document.activeElement && document.activeElement.id;
     var yearBox = document.getElementById('year');
